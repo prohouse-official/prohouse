@@ -16,7 +16,7 @@ for i, p in enumerate(s):
 for k in [2, 3, 0, 1, 4]:
     for i in (runs[k][1] if k < len(runs) else []): o.insert_pdf(s, from_page=i, to_page=i)
 # الملصقات: من ملفات تكرار (labels.pdf) إذا موجودة، وإلا ملصقات التطبيق نفسه (بالباركود والرقم التسلسلي = رقم المربع)
-if not os.path.exists(P('labels.pdf')):
+if not os.path.exists(P('labels.pdf')) and os.environ.get('NOLABELS') != '1':
     for i, p in enumerate(s):
         if p.rect.width < 400: o.insert_pdf(s, from_page=i, to_page=i)
 for f in ['labels.pdf', 'chef_ar.pdf', 'chef_bn.pdf']:
