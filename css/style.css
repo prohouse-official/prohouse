@@ -4039,3 +4039,47 @@ body.lang-am, body.lang-am button, body.lang-am input, body.lang-am select, body
 .kt-wins label{ display:flex; flex-direction:column; gap:3px; font-size:12px; font-weight:700; }
 .kt-wins input{ font-size:18px; font-weight:700; text-align:center; padding:8px 4px; border:2px solid #ccc; border-radius:10px; width:100%; }
 .kt-wloss{ margin-top:6px; font-weight:700; color:#8a5a00; font-size:13px; }
+
+/* ==================== نموذج طلب المشتريات ==================== */
+.po-modes{ display:flex; gap:8px; margin:6px 0 10px; }
+.po-mode{ flex:1; border:2px solid #ddd; background:#fff; border-radius:12px; padding:10px; font-family:inherit; font-weight:700; }
+.po-mode.on{ border-color:#151515; background:#FFF8CC; }
+.po-secs{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+.po-sec{ border:2px solid #ddd; background:#fff; border-radius:12px; padding:10px 8px; font-family:inherit; font-weight:700; text-align:start; }
+.po-sec.on{ border-color:#151515; background:#FFF8CC; }
+.po-head{ flex-wrap:wrap; }
+.po-search{ width:100%; margin-top:8px; padding:10px 12px; border:1px solid #ccc; border-radius:10px; font-family:inherit; font-size:15px; box-sizing:border-box; }
+.po-gname{ font-weight:800; font-size:15px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+.po-thead, .po-row{ display:grid; grid-template-columns:minmax(0,1fr) 64px 64px 78px; gap:6px; align-items:center; }
+.po-thead{ font-size:12px; color:#777; padding:0 2px 4px; border-bottom:1px solid #eee; }
+.po-row{ padding:8px 2px; border-bottom:1px solid #eee; }
+.po-row.need{ background:#FFFBE6; }
+.po-name{ font-size:14px; line-height:1.35; min-width:0; overflow-wrap:anywhere; }
+.po-name small{ display:block; color:#888; font-size:11px; }
+.po-in{ width:100%; padding:8px 4px; border:1px solid #ccc; border-radius:8px; text-align:center; font-size:16px; font-family:inherit; box-sizing:border-box; }
+.po-in.bad{ border-color:#d33; background:#fff0f0; }
+.po-unit{ width:100%; padding:8px 2px; border:1px solid #ccc; border-radius:8px; font-family:inherit; font-size:13px; background:#fff; }
+.po-note{ grid-column:1 / -1; padding:6px 8px; border:1px dashed #ddd; border-radius:8px; font-family:inherit; font-size:13px; display:none; }
+.po-row.need .po-note, .po-note:not(:placeholder-shown){ display:block; }
+.po-custom .po-cname{ width:100%; padding:6px; border:1px solid #ccc; border-radius:8px; font-family:inherit; margin-bottom:4px; box-sizing:border-box; }
+.po-custom .po-note{ display:block; grid-column:1 / -2; }
+.po-del{ border:none; background:#eee; border-radius:8px; padding:6px 10px; font-size:14px; }
+.po-submitbar{ position:sticky; bottom:0; z-index:5; display:flex; justify-content:space-between; align-items:center; gap:10px; background:#fff; border-top:2px solid #151515; padding:10px 12px; margin:0 -4px; }
+.po-list{ display:flex; flex-direction:column; gap:8px; }
+.po-card{ text-align:start; font-family:inherit; width:100%; display:flex; flex-direction:column; gap:3px; border:1px solid #ddd; }
+.po-card small{ color:#777; }
+.po-card-top{ display:flex; justify-content:space-between; gap:8px; }
+.po-st{ font-size:12px; padding:2px 8px; border-radius:99px; background:#eee; }
+.po-card.st-open .po-st{ background:#FFF1B8; }
+.po-card.st-done .po-st{ background:#D8F3DC; }
+.po-pri{ color:#b3261e; }
+.po-dtitle{ margin:10px 0 4px; }
+.po-notes{ margin-top:6px; font-size:14px; }
+.po-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+.po-pdfbtn{ font-size:13px; padding:6px 10px; }
+.po-table{ width:100%; border-collapse:collapse; font-size:14px; }
+.po-table th, .po-table td{ border-bottom:1px solid #eee; padding:6px 4px; text-align:start; vertical-align:top; }
+.po-table th{ font-size:12px; color:#777; }
+.po-table small{ color:#888; }
+.po-xnote{ font-size:12px; color:#666; }
+.po-miss{ color:#b3261e; font-weight:700; }
