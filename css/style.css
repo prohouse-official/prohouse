@@ -4083,3 +4083,18 @@ body.lang-am, body.lang-am button, body.lang-am input, body.lang-am select, body
 .po-table small{ color:#888; }
 .po-xnote{ font-size:12px; color:#666; }
 .po-miss{ color:#b3261e; font-weight:700; }
+.po-bn{ font-size:.82em; font-weight:400; color:#666; }
+.po-sec .po-bn, .po-mode .po-bn{ display:block; }
+.po-bnname{ display:block; font-size:12px; color:#555; }
+.po-stline{ margin-top:4px; font-size:14px; }
+.po-rechint{ background:#F1FAF3; font-size:14px; line-height:1.6; }
+.po-recin{ margin-top:4px; max-width:80px; }
+.po-got{ font-weight:700; color:#1d7a3a; }
+.po-got small{ color:#b3261e; font-weight:400; }
+.po-table tr.po-full td{ background:#F1FAF3; }
+.po-table tr.po-part td{ background:#FFFBE6; }
+.po-rc{ font-size:13px; padding:4px 0; border-bottom:1px solid #eee; }
+.po-card.st-partial .po-st{ background:#FFE3C2; }
+.po-card.st-received .po-st{ background:#D8F3DC; }
+.po-card.st-done .po-st{ background:#DCEBFF; }
+.help-video{ max-width:280px; }

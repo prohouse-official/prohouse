@@ -20,6 +20,14 @@ const HELP_SECTIONS = [
     lines: ["أول ما توصل: اكتب الكاش واضغط «سجّل العهدة».", "أي مصروف أو مشتريات: «📷 سكان فاتورة» واكتب المبلغ.", "آخر اليوم: الكاش والشبكة واضغط «🔒 إغلاق العهدة»."] },
   { tab: "tomorrow", icon: "📋", title: "طلبية الغد", img: "21-tomorrow",
     lines: ["تأكد إن التاريخ «بكرة» واختر الفرع.", "اكتب الكمية لكل صنف («🤖 المقترح» للمعلومة بس) واضغط «💾 حفظ»."] },
+  { tab: "purorder", icon: "🛒", title: "نموذج طلب المشتريات", video: "purorder", img: "30-purorder",
+    lines: ["🎬 شوف الفيديو (دقيقة) — فيه كل شي بالعربي والبنقالي.",
+      "١. اختار القسم والفرع، ومتى بدك ياه.",
+      "٢. لكل صنف: اكتب «الموجود» و«المطلوب»، واختار الوحدة. اللي ما بدك منه اتركه فاضي.",
+      "٣. «📤 إرسال الطلب» ← بيوصل تنبيه ليزيد، وبيطلع PDF جاهز لكل مورد.",
+      "٤. يزيد بعد الشراء بيضغط «🚚 انشرى».",
+      "٥. الاستلام (الشيف وفريقه وكريم): افتح الطلب، اكتب بخانة «وصل» شو وصل فعلاً، واضغط «📦 تسجيل الاستلام». الطلب بيضل مفتوح لحتى يكمل.",
+      '<span class="kt-bn">অর্ডার: জিনিস প্রতি «আছে» আর «লাগবে» লিখে «পাঠান» চাপুন। মাল এলে «এসেছে» ঘরে লিখে «বুঝে নেওয়া সেভ» চাপুন।</span>'] },
   { tab: "report", icon: "📈", title: "التقارير", img: "25-report",
     lines: ["اختر النوع والشهر واضغط «عرض»."] },
   { tab: "settings", icon: "⚙️", title: "الإعدادات والموظفين", img: "28-settings",
@@ -43,7 +51,8 @@ function renderHelpView() {
         ${s.lines.map(l => Array.isArray(l)
           ? `<p class="help-line">${l[0]}</p><img class="help-shot help-shot-wide" src="assets/guide/${l[1]}.jpg" alt="" loading="lazy" width="390" height="${l[2]}">`
           : `<p class="help-line">${l}</p>`).join("")}
-        ${s.img ? `<img class="help-shot" src="assets/guide/${s.img}.jpg" alt="" loading="lazy" width="390" height="780">` : ""}
+        ${s.video ? `<video class="help-shot help-video" src="assets/guide/${s.video}.mp4" poster="assets/guide/${s.img}.jpg" controls playsinline preload="none" width="390" height="780"></video>`
+          : s.img ? `<img class="help-shot" src="assets/guide/${s.img}.jpg" alt="" loading="lazy" width="390" height="780">` : ""}
       </section>`).join("")}
     <p class="help-foot">كل شيء يُحفظ تلقائياً. أي مشكلة كلّم المدير.</p>`;
 }
