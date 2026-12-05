@@ -4161,3 +4161,17 @@ button:focus:not(:focus-visible), select:focus:not(:focus-visible){ outline:none
 .ht-row input{ width:22px; height:22px; flex:0 0 22px; }
 .ht-row span{ flex:1; }
 .ht-row small{ color:#777; min-width:48px; text-align:left; }
+
+/* انضباط الفروع */
+.cmp-card{ display:flex; flex-direction:column; gap:8px; }
+.cmp-title{ display:flex; justify-content:space-between; align-items:baseline; font-size:16px; gap:8px; flex-wrap:wrap; }
+.cmp-title small{ color:#777; font-size:12px; }
+.cmp-table{ width:100%; border-collapse:collapse; font-size:13px; }
+.cmp-table th{ font-size:11px; color:#666; font-weight:700; padding:4px 2px; text-align:center; }
+.cmp-table td{ padding:7px 2px; text-align:center; border-top:1px solid #eee; }
+.cmp-b{ text-align:start !important; font-weight:700; font-size:13px; }
+.cmp-chip{ display:inline-block; min-width:42px; padding:4px 6px; border-radius:99px; font-weight:800; font-size:13px; }
+.cmp-chip.ok{ background:#D8F3DC; color:#1d7a3a; }
+.cmp-chip.mid{ background:#FFF1B8; color:#8a6d00; }
+.cmp-chip.bad{ background:#FFD9D6; color:#b3261e; }
+.cmp-chip.na{ background:#eee; color:#999; }
