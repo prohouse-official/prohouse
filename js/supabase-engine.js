@@ -1197,6 +1197,14 @@ const SupaEngine = (() => {
     return [...new Set((rows || []).map(r => r.branch).filter(Boolean))];
   }
 
+  // --- نموذج طلب المشتريات ---
+  async function getPurchaseItems() {
+    return (await query("purchase_items?select=*&active=eq.true&order=sort.asc")) || [];
+  }
+  async function getPurchaseRequests() {
+    return (await query("purchase_requests?select=*&status=neq.archived&order=created_at.desc&limit=60")) || [];
+  }
+
   // --- قائمة الفحص والافتتاح اليومي (Daily Shift Checklist) ---
   async function getChecklist(date, branch) {
     try {
@@ -1298,6 +1306,8 @@ const SupaEngine = (() => {
     saveInspectionPhoto,
     deleteInspectionPhoto,
     getChecklist,
-    saveChecklist
+    saveChecklist,
+    getPurchaseItems,
+    getPurchaseRequests
   };
 })();

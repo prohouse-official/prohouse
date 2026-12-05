@@ -174,6 +174,27 @@
         const { token, ...employee } = e;
         return [200, employee];
       }
+      // نموذج طلب المشتريات (نسخة مبسطة)
+      if (fn === "submit_purchase_request" || fn === "receive_purchase_request" || fn === "set_purchase_request_status") {
+        const me = (typeof Auth !== "undefined" && Auth.getEmployee && Auth.getEmployee()) || { id: "", name: "" };
+        const list = db.purchase_requests = db.purchase_requests || [];
+        if (fn === "submit_purchase_request") {
+          const p = (body && body.p) || {};
+          const row = { id: list.reduce((m, x) => Math.max(m, x.id), 100) + 1, created_at: new Date().toISOString(), employee_id: me.id, employee_name: me.name, branch: p.branch, section: p.section, needed_by: p.needed_by, priority: p.priority || "عادي", status: "open", notes: p.notes || null, items: p.items || [], receipts: [] };
+          list.push(row); persist(); return [200, row.id];
+        }
+        const row = list.find(x => x.id === Number(body.p_id));
+        if (!row) return [400, { message: "الطلب مش موجود" }];
+        if (fn === "set_purchase_request_status") {
+          row.status = body.p_status; if (body.p_status === "done") { row.bought_by = me.name; row.bought_at = new Date().toISOString(); }
+          persist(); return [200, null];
+        }
+        const got = {};
+        (body.p_received || []).forEach((q, i) => { if (q > 0 && row.items[i]) { row.items[i].received = (Number(row.items[i].received) || 0) + q; got[i] = q; } });
+        row.status = row.items.every(x => !(Number(x.need) > 0) || (Number(x.received) || 0) >= Number(x.need)) ? "received" : "partial";
+        row.receipts = (row.receipts || []).concat([{ at: new Date().toISOString(), by: me.name, items: got, note: body.p_note || null }]);
+        persist(); return [200, row.status];
+      }
       // نسخة مبسطة من الدوال الذرّية تبع الصور وقائمة الفحص
       if (fn === "upsert_inspection_photo" || fn === "delete_inspection_photo" || fn === "save_checklist_shift") {
         const { p_date, p_branch } = body || {};
@@ -191,6 +212,14 @@
         return [200, fn === "delete_inspection_photo" ? photos : body.p_photo];
       }
       return [200, {}];
+    }
+    if (path === "purchase_items" && !db.purchase_items) {
+      // عيّنة من أصناف الشراء الحقيقية للمعاينة
+      const smp = [["VEG-001", "veg", "الحلقة", "بطاطس", "", ["شوال", "كجم"]], ["VEG-002", "veg", "الحلقة", "بصل", "", ["شوال", "كجم"]], ["VEG-004", "veg", "الحلقة", "طماطم", "", ["كرتون", "كجم"]], ["VEG-005", "veg", "الحلقة", "خيار", "", ["كرتون", "كجم"]], ["VEG-006", "veg", "الحلقة", "ليمون", "", ["كرتون", "كجم"]], ["VEG-011", "veg", "الحلقة", "خس", "", ["كرتون"]], ["VEG-016", "veg", "الحلقة", "بروكلي", "", ["كرتون", "كجم"]], ["VEG-029", "veg", "الحلقة", "كزبرة", "", ["ربطة"]],
+        ["RAW-002", "raw", "مطحنة الوفاء", "رز شعلان 10 كيلو", "10 كجم للكيس", ["كيس"]], ["RAW-016", "raw", "مطحنة الوفاء", "كتشب رنا 5 كيلو", "5 كجم", ["جالون"]], ["RAW-043", "raw", "مطحنة الوفاء", "قرفة مطحونة", "", ["كجم"]], ["RAW-060", "raw", "اقتصاد الأولى", "جبنة موزوريلا لابولينا القالب 3.5 كيلو", "3.5 كجم للقالب", ["قالب"]], ["RAW-068", "raw", "اقتصاد الأولى", "كرتون بيض", "", ["كرتون"]],
+        ["PAC-009", "plastic", "البلاستيك والتغليف", "قفازات شفاف كبير", "", ["كرتون", "ربطة", "حبة"]], ["PAC-022", "plastic", "المنظفات", "غسيل صحون موبي 20 لتر", "", ["عبوة"]],
+        ["COF-001", "coffee", "مواد القهوة والمشروبات", "بن اثيوبي", "", ["كجم"]], ["COF-010", "coffee", "مواد القهوة والمشروبات", "حليب نادك", "", ["كرتون", "عبوة"]]];
+      db.purchase_items = smp.map((x, i) => ({ code: x[0], section: x[1], grp: x[2], supplier: x[2], name: x[3], pack: x[4], units: x[5], active: true, sort: i }));
     }
     if (!db[path]) db[path] = [];
     const table = db[path];
