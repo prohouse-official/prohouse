@@ -4100,3 +4100,36 @@ body.lang-am, body.lang-am button, body.lang-am input, body.lang-am select, body
 .help-video{ max-width:280px; }
 .help-videos .help-video{ max-width:300px; border-radius:26px; border:0; background:#111; box-shadow:0 12px 30px rgba(0,0,0,.25); }
 .help-vid{ margin-bottom:18px; }
+
+/* ==================== طبقة اللمس v6.5 (جوال فقط) ====================
+   المطبخ والفروع: أيدي مبلولة أو بقفازات — كل شي بينضغط لازم يكون 44px على الأقل.
+   بتشتغل بس على الشاشات اللمسية، ومو بتغيّر شي على الكمبيوتر. */
+@media (pointer: coarse){
+  html{ -webkit-text-size-adjust:100%; }
+  button, [role="button"], select, summary, label.btn, .tab-btn, .nav-item, .ph-date-card, .ph-date-arrow{ touch-action:manipulation; }
+  .view button:not(.po-del):not(.rec-btn-remove):not(.kt-chk),
+  .view select,
+  .view input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="file"]),
+  .view .btn, #mobileToggleBtn, .ph-date-chips button, .ph-branch-pills button{
+    min-height:44px;
+  }
+  #remainingView .btn.gold, #remainingView .rem-mini-zero-btn, #remainingView .rem-mini-input{ min-height:44px !important; height:auto !important; }
+  .view input[type="checkbox"], .view input[type="radio"]{ width:22px; height:22px; }
+  /* منع زوم آيفون عند التركيز على خانة */
+  .view input:not([type="checkbox"]):not([type="radio"]), .view select, .view textarea{ font-size:max(16px, 1em); }
+  .po-del, .rec-btn-remove{ min-width:44px; min-height:44px; }
+  #remainingView .rem-inline-actions button, #remainingView .rem-waste-btn, #remainingView .rem-mini-note-btn,
+  #remainingView .rem-mini-zero-btn, #remainingView .rem-mini-input, #remainingView .rec-btn-remove,
+  #receivingView .rec-btn-remove, #tomorrowView .rec-btn-remove{ min-height:44px !important; height:auto !important; min-width:44px; }
+  /* مساحة آمنة تحت الشريط السفلي ليضل آخر عنصر قابل للضغط */
+  .view{ scroll-padding-bottom:110px; }
+  /* ردّ فعل فوري عند الضغط */
+  .view button:active, .btn:active, .tab-btn:active, .nav-item:active{ transform:scale(.97); transition:transform .06s; }
+  /* التمرير جوّا النوافذ ما يحرّك الصفحة اللي وراها */
+  .modal, .dscan-review, .assist-form, #appSidebar{ overscroll-behavior:contain; }
+}
+@media (prefers-reduced-motion: reduce){
+  .view button:active, .btn:active{ transform:none; }
+}
+.po-last{ color:#1d7a3a !important; font-weight:600; }
+#poRepeat{ margin-top:8px; width:100%; }

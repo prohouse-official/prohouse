@@ -84,6 +84,24 @@ async function renderAuditView() {
   `;
 
   view.innerHTML = html;
+  loadClientErrorsPanel(view);
+}
+
+// أخطاء التطبيق الحقيقية من جوالات الموظفين (آخر 7 أيام، مجمّعة)
+async function loadClientErrorsPanel(view) {
+  const box = document.createElement("div");
+  box.className = "item-card";
+  box.innerHTML = '<div class="loader">جاري تحميل أخطاء التطبيق…</div>';
+  view.appendChild(box);
+  try {
+    const since = new Date(Date.now() - 7 * 86400000).toISOString();
+    const rows = (await SupaEngine.rpcGet(`client_errors?select=*&created_at=gte.${since}&order=created_at.desc&limit=200`)) || [];
+    if (!rows.length) { box.innerHTML = '<h3>🐞 أخطاء التطبيق</h3><div class="cust-hint">✅ ما في أخطاء مسجّلة آخر 7 أيام.</div>'; return; }
+    const g = new Map();
+    rows.forEach(r => { const k = r.fp || r.message; const x = g.get(k) || { n: 0, last: r.created_at, r, who: new Set() }; x.n++; x.who.add(r.employee_id); g.set(k, x); });
+    const list = [...g.values()].sort((a, b) => b.n - a.n).slice(0, 15);
+    box.innerHTML = `<h3>🐞 أخطاء التطبيق (آخر 7 أيام) — ${rows.length} مرة / ${g.size} نوع</h3>` + list.map(x => `<div class="po-rc"><b>${x.n}×</b> ${escHtml(x.r.message)}<br><small>شاشة: ${escHtml(x.r.tab || "—")} · نسخة ${escHtml(x.r.app_version || "—")} · ${x.who.size} موظف · آخر مرة ${escHtml(String(x.last).slice(0, 16).replace("T", " "))}</small></div>`).join("");
+  } catch (e) { box.innerHTML = `<h3>🐞 أخطاء التطبيق</h3><div class="cust-hint">⚠ ما قدرت أحمّلها: ${escHtml(e.message || String(e))}</div>`; }
 }
 
 function exportFullBackupJSON() {
