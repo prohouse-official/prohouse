@@ -20,15 +20,15 @@ const HELP_SECTIONS = [
     lines: ["أول ما توصل: اكتب الكاش واضغط «سجّل العهدة».", "أي مصروف أو مشتريات: «📷 سكان فاتورة» واكتب المبلغ.", "آخر اليوم: الكاش والشبكة واضغط «🔒 إغلاق العهدة»."] },
   { tab: "tomorrow", icon: "📋", title: "طلبية الغد", img: "21-tomorrow",
     lines: ["تأكد إن التاريخ «بكرة» واختر الفرع.", "اكتب الكمية لكل صنف («🤖 المقترح» للمعلومة بس) واضغط «💾 حفظ»."] },
-  { tab: "purorder", icon: "🛒", title: (typeof PhLang !== "undefined" && PhLang === "bn") ? "কেনাকাটার অর্ডার" : "نموذج طلب المشتريات", video: "purorder", img: "30-purorder",
+  { tab: "purorder", icon: "🛒", title: (typeof PhLang !== "undefined" && PhLang === "bn") ? "কেনাকাটার অর্ডার" : "نموذج طلب المشتريات", img: "30-purorder",
     lines: (typeof PhLang !== "undefined" && PhLang === "bn") ? [
-      "🎬 ১ মিনিটের ভিডিওটা দেখুন।",
+      
       "১. বিভাগ, শাখা আর কবে লাগবে বাছুন।",
       "২. প্রতিটা জিনিসে «আছে» আর «লাগবে» লিখুন, একক বাছুন। যেটা লাগবে না খালি রাখুন।",
       "৩. «📤 পাঠান» চাপুন — ইয়াজিদের কাছে খবর যাবে।",
       "৪. মাল এলে অর্ডার খুলে «এসেছে» ঘরে আসলে কতটা এসেছে লিখুন, তারপর «📦 বুঝে নেওয়া সেভ» চাপুন।"
     ] : [
-      "🎬 شوف الفيديو (دقيقة).",
+      
       "١. اختار القسم والفرع، ومتى بدك ياه.",
       "٢. لكل صنف: اكتب «الموجود» و«المطلوب»، واختار الوحدة. اللي ما بدك منه اتركه فاضي.",
       "٣. «📤 إرسال الطلب» ← بيوصل تنبيه ليزيد، وبيطلع PDF جاهز لكل مورد.",
@@ -41,6 +41,26 @@ const HELP_SECTIONS = [
     lines: ["الموظفين، الأصناف، والتذكيرات."] }
 ];
 
+// فيديوهات الشرح (صوت + ترجمة) — كل واحد بيشوف فيديو وظيفته بلغته، والمالك بيشوف الكل
+const HELP_VIDEOS = [
+  { id: "owner", ar: "🎬 الدليل الشامل لكل التطبيق", roles: ["owner", "accountant"], langs: ["ar"] },
+  { id: "manager", ar: "🎬 دليل مدير الفرع", roles: ["manager"], langs: ["ar"] },
+  { id: "staff", ar: "🎬 دليل موظف الفرع", bn: "🎬 শাখা কর্মীর গাইড", roles: ["manager", "branch_staff", "employee"], langs: ["ar", "bn"] },
+  { id: "kitchen", ar: "🎬 دليل فريق المطبخ", bn: "🎬 কিচেন টিমের গাইড", roles: ["chef", "kitchen"], langs: ["ar", "bn"] }
+];
+function helpVideosHtml() {
+  const role = (typeof Auth !== "undefined" && Auth.role && Auth.role()) || "";
+  const isBn = typeof PhLang !== "undefined" && PhLang === "bn";
+  const mine = HELP_VIDEOS.filter(v => role === "owner" || v.roles.includes(role));
+  if (!mine.length) return "";
+  const lang = (v) => (isBn && v.langs.includes("bn") ? "bn" : "ar");
+  return `<section class="help-sec help-videos">
+    <h3><span>${isBn ? "🎬 ভিডিও গাইড" : "🎬 فيديوهات الشرح"}</span></h3>
+    ${mine.map(v => `<div class="help-vid"><p class="help-line"><b>${lang(v) === "bn" ? v.bn : v.ar}</b></p>
+      <video class="help-shot help-video" src="assets/guide/guide-${v.id}-${lang(v)}.mp4" poster="assets/guide/guide-${v.id}-${lang(v)}.jpg" controls playsinline preload="none" width="1080" height="1920"></video></div>`).join("")}
+  </section>`;
+}
+
 function renderHelpView() {
   const el = document.getElementById("helpView");
   if (!el) return;
@@ -52,6 +72,7 @@ function renderHelpView() {
       <p>ضعت؟ الرئيسية تقولك «الخطوة الجاية» — اضغطها.</p>
       <button type="button" class="home-help-link" onclick="setActiveTab('assistant')">💬 عندك سؤال؟ اسأل المساعد</button>
     </div>
+    ${helpVideosHtml()}
     ${secs.map((s, i) => `
       <section class="help-sec">
         <h3><span class="help-num">${i + 1}</span><span>${s.icon} ${s.title}</span></h3>
