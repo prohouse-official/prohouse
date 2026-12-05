@@ -406,6 +406,7 @@ async function renderDashboard() {
       ${Auth.isReadOnly() ? `<div class="home-past-note">👁 حساب المحاسب: تقدر تشوف كل البيانات والتقارير، بدون تعديل.</div>` : ""}
       <div id="purAlertsCard"></div>
       <div id="shiftNotesCard"></div>
+      <div id="complianceCard"></div>
       <div id="monthAlertsCard"></div>
       <div id="pushCardHome" class="push-card-slot"></div>
     `;
@@ -414,6 +415,7 @@ async function renderDashboard() {
 
   renderPurchaseAlertsCard();
   if (typeof renderShiftNotesCard === "function") renderShiftNotesCard();
+  if (typeof renderComplianceCard === "function") renderComplianceCard();
   const swiper = document.getElementById("homeSwiper");
   if (swiper) {
     const dots = view.querySelectorAll(".home-dot");
