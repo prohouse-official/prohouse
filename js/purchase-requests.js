@@ -23,7 +23,19 @@ const PO_PRIORITIES = ["عادي", "عاجل", "ضروري اليوم"];
 const PO_STATUS = { open: "بانتظار الشراء", done: "انشرى — بالطريق", partial: "استلام جزئي", received: "انستلم كامل", archived: "مؤرشف" };
 const PO_STATUS_BN = { open: "কেনার অপেক্ষায়", done: "কেনা হয়েছে — আসছে", partial: "আংশিক বুঝে পাওয়া", received: "পুরোটা বুঝে পাওয়া", archived: "আর্কাইভ" };
 // نص بنقالي صغير جنب العربي (فريق المطبخ)
-function poBn(t) { return t ? ` <span class="kt-bn po-bn">${t}</span>` : ""; }
+// اللغة حسب اختيار الموظف: بنقالي لمين مختار বাংলা، وعربي للباقي
+const PO_IS_BN = typeof PhLang !== "undefined" && PhLang === "bn";
+function poL(ar, bn) { return PO_IS_BN && bn ? bn : ar; }
+// كلمات ثابتة (الوحدات، الأولوية، مجموعات الشراء) — القيمة المحفوظة بتضل عربي
+const PO_WORD_BN = {
+  "كجم": "কেজি", "شوال": "বস্তা", "كرتون": "কার্টন", "علبة": "কৌটা", "عبوة": "প্যাক", "ربطة": "আঁটি", "حبة": "পিস", "جالون": "গ্যালন",
+  "كيس": "ব্যাগ", "شبك": "জাল ব্যাগ", "قالب": "ব্লক", "باكيت": "প্যাকেট", "رول": "রোল", "زجاجة": "বোতল", "بخاخ": "স্প্রে", "زوج": "জোড়া",
+  "عادي": "সাধারণ", "عاجل": "জরুরি", "ضروري اليوم": "আজই লাগবে",
+  "الحلقة": "হালাকা (সবজি বাজার)", "مطحنة الوفاء": "আল ওয়াফা মিল", "اقتصاد الأولى": "ইকতিসাদ আল উলা", "مستلزمات الحلويات": "মিষ্টির সরঞ্জাম",
+  "تمر معجون": "খেজুর পেস্ট", "البلاستيك والتغليف": "প্লাস্টিক ও প্যাকেজিং", "المنظفات": "পরিষ্কারক", "المنظفات وأدوات النظافة": "পরিষ্কারক ও সরঞ্জাম",
+  "مواد القهوة والمشروبات": "কফি ও পানীয়", "مستهلكات القهوة": "কফির সরঞ্জাম", "أصناف أخرى": "অন্য জিনিস"
+};
+function poW(ar) { return poL(ar, PO_WORD_BN[ar]); }
 function poItemBn(code) { return (typeof PO_BN !== "undefined" && PO_BN[code]) || ""; }
 function poCanReceive() {
   const emp = Auth.getEmployee && Auth.getEmployee();
@@ -136,10 +148,10 @@ function renderPurchaseRequestsView() {
   if (!view) return;
   const allowed = poAllowedSections();
   view.innerHTML = `
-    <h2 class="juice-page-title">🛒 نموذج طلب المشتريات${poBn("কেনাকাটার অর্ডার")}</h2>
+    <h2 class="juice-page-title">${poL("🛒 نموذج طلب المشتريات", "🛒 কেনাকাটার অর্ডার")}</h2>
     <div class="po-modes">
-      ${allowed.length ? `<button type="button" class="po-mode ${poMode === "new" ? "on" : ""}" data-pomode="new">➕ طلب جديد${poBn("নতুন অর্ডার")}</button>` : ""}
-      <button type="button" class="po-mode ${poMode === "list" ? "on" : ""}" data-pomode="list">📋 الطلبات والاستلام${poBn("অর্ডার ও বুঝে নেওয়া")}</button>
+      ${allowed.length ? `<button type="button" class="po-mode ${poMode === "new" ? "on" : ""}" data-pomode="new">${poL("➕ طلب جديد", "➕ নতুন অর্ডার")}</button>` : ""}
+      <button type="button" class="po-mode ${poMode === "list" ? "on" : ""}" data-pomode="list">${poL("📋 الطلبات والاستلام", "📋 অর্ডার ও বুঝে নেওয়া")}</button>
     </div>
     ${poMode === "new" ? poNewHtml(allowed) : poListHtml()}`;
   bindPurchaseRequestsView();
@@ -156,31 +168,31 @@ function poNewHtml(allowed) {
   return `
     <div class="item-card">
       <div class="po-secs">${PO_SECTIONS.filter(s => allowed.includes(s.k)).map(s =>
-        `<button type="button" class="po-sec ${s.k === poSection ? "on" : ""}" data-posec="${s.k}">${s.icon} ${escHtml(s.ar)}${poBn(s.bn)}</button>`).join("")}</div>
+        `<button type="button" class="po-sec ${s.k === poSection ? "on" : ""}" data-posec="${s.k}">${s.icon} ${escHtml(poL(s.ar, s.bn))}</button>`).join("")}</div>
       <div class="inputs-row po-head">
-        <div class="field"><label>الفرع${poBn("শাখা")}</label><select id="poBranch">${PO_BRANCHES.map(b => `<option value="${escHtml(b.v)}" ${b.v === poHead.branch ? "selected" : ""}>${escHtml(b.ar)}</option>`).join("")}</select></div>
-        <div class="field"><label>مطلوب قبل${poBn("কবে লাগবে")}</label><input type="date" id="poNeededBy" value="${escHtml(poHead.needed_by)}"></div>
-        <div class="field"><label>الأولوية${poBn("জরুরি কিনা")}</label><select id="poPriority">${PO_PRIORITIES.map(p => `<option ${p === poHead.priority ? "selected" : ""}>${p}</option>`).join("")}</select></div>
+        <div class="field"><label>${poL("الفرع", "শাখা")}</label><select id="poBranch">${PO_BRANCHES.map(b => `<option value="${escHtml(b.v)}" ${b.v === poHead.branch ? "selected" : ""}>${escHtml(b.ar)}</option>`).join("")}</select></div>
+        <div class="field"><label>${poL("مطلوب قبل", "কবে লাগবে")}</label><input type="date" id="poNeededBy" value="${escHtml(poHead.needed_by)}"></div>
+        <div class="field"><label>${poL("الأولوية", "জরুরি কিনা")}</label><select id="poPriority">${PO_PRIORITIES.map(p => `<option value="${p}" ${p === poHead.priority ? "selected" : ""}>${poW(p)}</option>`).join("")}</select></div>
       </div>
-      <div class="cust-hint">اكتب الموجود عندك والمطلوب لكل صنف (بتقبل كسور متل 0.5 و 0.25). الصنف اللي ما بدك منه اتركه فاضي.${poBn("<br>প্রতিটা জিনিসের জন্য লিখুন: কতটা আছে আর কতটা লাগবে (০.৫ বা ০.২৫ লেখা যায়)। যেটা লাগবে না সেটা খালি রাখুন।")}</div>
-      <input type="search" id="poSearch" class="po-search" placeholder="🔍 دوّر على صنف… / খুঁজুন…" value="${escHtml(poSearch)}">
+      <div class="cust-hint">${poL("اكتب الموجود عندك والمطلوب لكل صنف (بتقبل كسور متل 0.5 و 0.25). الصنف اللي ما بدك منه اتركه فاضي.", "প্রতিটা জিনিসের জন্য লিখুন: কতটা আছে আর কতটা লাগবে (০.৫ বা ০.২৫ লেখা যায়)। যেটা লাগবে না সেটা খালি রাখুন।")}</div>
+      <input type="search" id="poSearch" class="po-search" placeholder="${poL("🔍 دوّر على صنف…", "🔍 খুঁজুন…")}" value="${escHtml(poSearch)}">
     </div>
     ${groups.map(g => `<div class="item-card po-group">
-      <div class="po-gname">${escHtml(g.name)}</div>
-      <div class="po-thead"><span>الصنف${poBn("জিনিস")}</span><span>الموجود${poBn("আছে")}</span><span>المطلوب${poBn("লাগবে")}</span><span>الوحدة${poBn("একক")}</span></div>
+      <div class="po-gname">${escHtml(poW(g.name))}</div>
+      <div class="po-thead"><span>${poL("الصنف", "জিনিস")}</span><span>${poL("الموجود", "আছে")}</span><span>${poL("المطلوب", "লাগবে")}</span><span>${poL("الوحدة", "একক")}</span></div>
       ${g.items.map(poRowHtml).join("")}
     </div>`).join("") || `<div class="item-card"><div class="cust-hint">ما في أصناف بهالبحث.</div></div>`}
     <div class="item-card po-group">
-      <div class="po-gname">أصناف أخرى${poBn("অন্য জিনিস")}</div>
+      <div class="po-gname">${poL("أصناف أخرى", "অন্য জিনিস")}</div>
       ${poCustom.map(poCustomHtml).join("")}
-      <button type="button" class="btn" id="poAddCustom">➕ إضافة صنف مش بالقائمة${poBn("তালিকায় নেই এমন জিনিস")}</button>
+      <button type="button" class="btn" id="poAddCustom">${poL("➕ إضافة صنف مش بالقائمة", "➕ তালিকায় নেই এমন জিনিস")}</button>
     </div>
     <div class="item-card">
-      <div class="field"><label>ملاحظات عامة${poBn("মন্তব্য")}</label><textarea id="poNotes" rows="2" placeholder="اختياري">${escHtml(poHead.notes || "")}</textarea></div>
+      <div class="field"><label>${poL("ملاحظات عامة", "মন্তব্য")}</label><textarea id="poNotes" rows="2" placeholder="${poL("اختياري", "ঐচ্ছিক")}">${escHtml(poHead.notes || "")}</textarea></div>
     </div>
     <div class="po-submitbar">
-      <span id="poCount">${nNeed} صنف مطلوب</span>
-      <button type="button" class="btn gold" id="poSubmit" ${poBusy ? "disabled" : ""}>${poBusy ? "⏳ جاري الإرسال…" : `📤 إرسال الطلب${poBn("পাঠান")}`}</button>
+      <span id="poCount">${nNeed} ${poL("صنف مطلوب", "টা জিনিস লাগবে")}</span>
+      <button type="button" class="btn gold" id="poSubmit" ${poBusy ? "disabled" : ""}>${poBusy ? poL("⏳ جاري الإرسال…", "⏳ পাঠানো হচ্ছে…") : `${poL("📤 إرسال الطلب", "📤 পাঠান")}`}</button>
     </div>`;
 }
 
@@ -189,11 +201,11 @@ function poRowHtml(i) {
   const units = (i.units && i.units.length ? i.units : ["حبة"]);
   const unit = r.unit && units.includes(r.unit) ? r.unit : units[0];
   return `<div class="po-row ${poNum(r.need) > 0 ? "need" : ""}" data-pocode="${escHtml(i.code)}">
-    <div class="po-name">${escHtml(i.name)}${poItemBn(i.code) ? `<span class="kt-bn po-bnname">${poItemBn(i.code)}</span>` : ""}${i.pack ? `<small>${escHtml(i.pack)}</small>` : ""}</div>
+    <div class="po-name">${escHtml(poL(i.name, poItemBn(i.code)))}${i.pack ? `<small>${escHtml(i.pack)}</small>` : ""}</div>
     <input type="text" inputmode="decimal" class="po-in" data-pof="have" value="${escHtml(r.have ?? "")}" aria-label="الموجود">
     <input type="text" inputmode="decimal" class="po-in" data-pof="need" value="${escHtml(r.need ?? "")}" aria-label="المطلوب">
-    <select class="po-unit" data-pof="unit">${units.map(u => `<option ${u === unit ? "selected" : ""}>${escHtml(u)}</option>`).join("")}</select>
-    <input type="text" class="po-note" data-pof="note" value="${escHtml(r.note || "")}" placeholder="ملاحظة (لون، مقاس، شركة…)">
+    <select class="po-unit" data-pof="unit">${units.map(u => `<option value="${escHtml(u)}" ${u === unit ? "selected" : ""}>${escHtml(poW(u))}</option>`).join("")}</select>
+    <input type="text" class="po-note" data-pof="note" value="${escHtml(r.note || "")}" placeholder="${poL("ملاحظة (لون، مقاس، شركة…)", "মন্তব্য (রং, সাইজ, কোম্পানি…)")}">
   </div>`;
 }
 function poCustomHtml(c, idx) {
@@ -202,7 +214,7 @@ function poCustomHtml(c, idx) {
       <input type="text" class="po-cname" data-pof="pack" value="${escHtml(c.pack || "")}" placeholder="المقاس أو العبوة"></div>
     <input type="text" inputmode="decimal" class="po-in" data-pof="have" value="${escHtml(c.have ?? "")}" aria-label="الموجود">
     <input type="text" inputmode="decimal" class="po-in" data-pof="need" value="${escHtml(c.need ?? "")}" aria-label="المطلوب">
-    <select class="po-unit" data-pof="unit">${["كجم", "حبة", "كرتون", "علبة", "عبوة", "كيس", "ربطة", "جالون", "باكيت", "رول", "شوال", "قالب", "زجاجة"].map(u => `<option ${u === (c.unit || "حبة") ? "selected" : ""}>${u}</option>`).join("")}</select>
+    <select class="po-unit" data-pof="unit">${["كجم", "حبة", "كرتون", "علبة", "عبوة", "كيس", "ربطة", "جالون", "باكيت", "رول", "شوال", "قالب", "زجاجة"].map(u => `<option value="${u}" ${u === (c.unit || "حبة") ? "selected" : ""}>${poW(u)}</option>`).join("")}</select>
     <input type="text" class="po-note" data-pof="note" value="${escHtml(c.note || "")}" placeholder="ملاحظة">
     <button type="button" class="po-del" data-podel="${idx}" aria-label="شيل">✕</button>
   </div>`;
@@ -218,13 +230,13 @@ function poListHtml() {
   const list = poRequests.filter(r => all || allowed.includes(r.section));
   const open = poOpenId != null ? list.find(r => r.id === poOpenId) : null;
   if (open) return poDetailHtml(open);
-  if (!list.length) return `<div class="item-card"><div class="cust-hint">ما في طلبات لسا.</div></div>`;
+  if (!list.length) return `<div class="item-card"><div class="cust-hint">${poL("ما في طلبات لسا.", "এখনো কোনো অর্ডার নেই।")}</div></div>`;
   return `<div class="po-list">${list.map(r => {
     const items = Array.isArray(r.items) ? r.items : [];
     const n = items.filter(x => Number(x.need) > 0).length;
     return `<button type="button" class="item-card po-card st-${escHtml(r.status)}" data-poopen="${r.id}">
-      <div class="po-card-top"><b>#${r.id} ${escHtml(poSecName(r.section))}</b><span class="po-st">${escHtml(PO_STATUS[r.status] || r.status)}${poBn(PO_STATUS_BN[r.status])}</span></div>
-      <div>${escHtml(r.branch || "")} · ${n} صنف${r.priority && r.priority !== "عادي" ? ` · <b class="po-pri">${escHtml(r.priority)}</b>` : ""}</div>
+      <div class="po-card-top"><b>#${r.id} ${escHtml(poSecName(r.section))}</b><span class="po-st">${escHtml(poL(PO_STATUS[r.status] || r.status, PO_STATUS_BN[r.status]))}</span></div>
+      <div>${escHtml(r.branch || "")} · ${n} ${poL("صنف", "টা জিনিস")}${r.priority && r.priority !== "عادي" ? ` · <b class="po-pri">${escHtml(r.priority)}</b>` : ""}</div>
       <small>${escHtml(r.employee_name || "")} · ${escHtml(poRiyadhTime(r.created_at))}${r.needed_by ? ` · مطلوب قبل ${escHtml(r.needed_by)}` : ""}</small>
     </button>`;
   }).join("")}</div>`;
@@ -245,10 +257,10 @@ function poDetailHtml(r) {
   const idxOf = (x) => items.indexOf(x);
   const receipts = Array.isArray(r.receipts) ? r.receipts : [];
   return `<div class="item-card">
-      <button type="button" class="btn" id="poBack">→ رجوع للطلبات${poBn("ফিরে যান")}</button>
+      <button type="button" class="btn" id="poBack">${poL("→ رجوع للطلبات", "→ ফিরে যান")}</button>
       <h3 class="po-dtitle">#${r.id} ${escHtml(poSecName(r.section))} — ${escHtml(r.branch || "")}</h3>
       <div class="cust-hint">${escHtml(r.employee_name || "")} · ${escHtml(poRiyadhTime(r.created_at))}${r.needed_by ? ` · مطلوب قبل ${escHtml(r.needed_by)}` : ""} · الأولوية: ${escHtml(r.priority || "عادي")}</div>
-      <div class="po-stline">الحالة: <b>${escHtml(PO_STATUS[r.status] || r.status)}</b>${poBn(PO_STATUS_BN[r.status])}${r.bought_by ? ` · انشرى: ${escHtml(r.bought_by)} ${escHtml(poRiyadhTime(r.bought_at))}` : ""}</div>
+      <div class="po-stline">الحالة: <b>${escHtml(poL(PO_STATUS[r.status] || r.status, PO_STATUS_BN[r.status]))}</b>${r.bought_by ? ` · انشرى: ${escHtml(r.bought_by)} ${escHtml(poRiyadhTime(r.bought_at))}` : ""}</div>
       ${r.notes ? `<div class="po-notes">📝 ${escHtml(r.notes)}</div>` : ""}
       <div class="po-actions">
         <button type="button" class="btn gold" data-popdf="all">📄 PDF الطلب كامل</button>
@@ -257,20 +269,20 @@ function poDetailHtml(r) {
         ${Auth.isOwner() && r.status !== "open" ? `<button type="button" class="btn" data-postatus="open">↩ رجّعه بانتظار الشراء</button>` : ""}
       </div>
     </div>
-    ${canRec ? `<div class="item-card po-rechint">📦 <b>الاستلام:</b> لما توصل البضاعة اكتب بخانة «وصل» شو وصل فعلاً من كل صنف، واضغط «تسجيل الاستلام» تحت. اللي ما وصل اتركه فاضي — الطلب بيضل مفتوح لحتى يكمل.${poBn("<br>মাল এলে «এসেছে» ঘরে লিখুন আসলে কতটা এসেছে, তারপর নিচে «বুঝে নেওয়া সেভ» চাপুন। যা আসেনি সেটা খালি রাখুন।")}</div>` : ""}
+    ${canRec ? `<div class="item-card po-rechint">📦 ${poL("<b>الاستلام:</b> لما توصل البضاعة اكتب بخانة «وصل» شو وصل فعلاً من كل صنف، واضغط «تسجيل الاستلام» تحت. اللي ما وصل اتركه فاضي — الطلب بيضل مفتوح لحتى يكمل.", "মাল এলে «এসেছে» ঘরে লিখুন আসলে কতটা এসেছে, তারপর নিচে «বুঝে নেওয়া সেভ» চাপুন। যা আসেনি সেটা খালি রাখুন।")}</div>` : ""}
     ${sups.map((s, si) => `<div class="item-card po-group">
-      <div class="po-gname">${escHtml(s.name)} <button type="button" class="btn po-pdfbtn" data-popdf="${si}">📄 PDF للمورد</button></div>
-      <table class="po-table"><thead><tr><th>الصنف${poBn("জিনিস")}</th><th>الموجود${poBn("ছিল")}</th><th>المطلوب${poBn("লাগবে")}</th><th>وصل${poBn("এসেছে")}</th></tr></thead><tbody>
+      <div class="po-gname">${escHtml(poW(s.name))} <button type="button" class="btn po-pdfbtn" data-popdf="${si}">📄 PDF للمورد</button></div>
+      <table class="po-table"><thead><tr><th>${poL("الصنف", "জিনিস")}</th><th>${poL("الموجود", "ছিল")}</th><th>${poL("المطلوب", "লাগবে")}</th><th>${poL("وصل", "এসেছে")}</th></tr></thead><tbody>
       ${s.items.map(x => {
         const got = Number(x.received) || 0, need = Number(x.need) || 0, rest = Math.max(0, need - got);
-        return `<tr class="${got >= need ? "po-full" : got > 0 ? "po-part" : ""}"><td>${escHtml(x.name)}${poItemBn(x.code) ? `<span class="kt-bn po-bnname">${poItemBn(x.code)}</span>` : ""}${x.pack ? `<small> · ${escHtml(x.pack)}</small>` : ""}${x.note ? `<div class="po-xnote">${escHtml(x.note)}</div>` : ""}</td>
-        <td>${x.have == null ? '<span class="po-miss">—</span>' : escHtml(poFmt(x.have))}</td><td><b>${escHtml(poFmt(x.need))}</b> <small>${escHtml(x.unit || "")}</small></td>
-        <td>${got ? `<div class="po-got">${escHtml(poFmt(got))}${rest ? ` <small>باقي ${escHtml(poFmt(rest))}</small>` : " ✓"}</div>` : ""}${canRec && rest ? `<input type="text" inputmode="decimal" class="po-in po-recin" data-poridx="${idxOf(x)}" placeholder="${escHtml(poFmt(rest))}">` : ""}</td></tr>`;
+        return `<tr class="${got >= need ? "po-full" : got > 0 ? "po-part" : ""}"><td>${escHtml(poL(x.name, poItemBn(x.code)))}${x.pack ? `<small> · ${escHtml(x.pack)}</small>` : ""}${x.note ? `<div class="po-xnote">${escHtml(x.note)}</div>` : ""}</td>
+        <td>${x.have == null ? '<span class="po-miss">—</span>' : escHtml(poFmt(x.have))}</td><td><b>${escHtml(poFmt(x.need))}</b> <small>${escHtml(poW(x.unit || ""))}</small></td>
+        <td>${got ? `<div class="po-got">${escHtml(poFmt(got))}${rest ? ` <small>${poL("باقي", "বাকি")} ${escHtml(poFmt(rest))}</small>` : " ✓"}</div>` : ""}${canRec && rest ? `<input type="text" inputmode="decimal" class="po-in po-recin" data-poridx="${idxOf(x)}" placeholder="${escHtml(poFmt(rest))}">` : ""}</td></tr>`;
       }).join("")}
       </tbody></table></div>`).join("")}
-    ${canRec ? `<div class="item-card"><div class="field"><label>ملاحظة الاستلام${poBn("মন্তব্য")}</label><input type="text" id="poRecNote" placeholder="اختياري: نقص، تالف، بديل…"></div>
-      <button type="button" class="btn gold" id="poReceive">📦 تسجيل الاستلام${poBn("বুঝে নেওয়া সেভ")}</button></div>` : ""}
-    ${receipts.length ? `<div class="item-card po-group"><div class="po-gname">سجل الاستلام${poBn("বুঝে নেওয়ার হিসাব")}</div>
+    ${canRec ? `<div class="item-card"><div class="field"><label>${poL("ملاحظة الاستلام", "মন্তব্য")}</label><input type="text" id="poRecNote" placeholder="${poL("اختياري: نقص، تالف، بديل…", "ঐচ্ছিক: কম, নষ্ট, বদলি…")}"></div>
+      <button type="button" class="btn gold" id="poReceive">${poL("📦 تسجيل الاستلام", "📦 বুঝে নেওয়া সেভ")}</button></div>` : ""}
+    ${receipts.length ? `<div class="item-card po-group"><div class="po-gname">${poL("سجل الاستلام", "বুঝে নেওয়ার হিসাব")}</div>
       ${receipts.map(rc => `<div class="po-rc">📦 ${escHtml(rc.by || "")} · ${escHtml(poRiyadhTime(rc.at))} · ${Object.keys(rc.items || {}).length} صنف${rc.note ? ` · ${escHtml(rc.note)}` : ""}</div>`).join("")}</div>` : ""}
     ${zeroNeed.length ? `<div class="item-card po-group"><div class="po-gname">موجود بدون طلب (${zeroNeed.length})</div>
       <table class="po-table"><tbody>${zeroNeed.map(x => `<tr><td>${escHtml(x.name)}</td><td>${escHtml(poFmt(x.have))}</td><td>${escHtml(x.unit || "")}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
@@ -311,7 +323,7 @@ function bindPurchaseRequestsView() {
           if (row.dataset.pocode && f !== "unit" && !target.unit) target.unit = row.querySelector(".po-unit").value;
           if (f === "have" || f === "need") inp.classList.toggle("bad", Number.isNaN(poNum(inp.value)));
           row.classList.toggle("need", poNum(target.need) > 0);
-          const c = document.getElementById("poCount"); if (c) c.textContent = `${poCountNeed()} صنف مطلوب`;
+          const c = document.getElementById("poCount"); if (c) c.textContent = `${poCountNeed()} ${poL("صنف مطلوب", "টা জিনিস লাগবে")}`;
           poSaveDraft();
         });
       });
@@ -334,11 +346,11 @@ function bindPurchaseRequestsView() {
         if (v > 0) { arr[Number(inp.dataset.poridx)] = v; n++; }
       });
       if (bad) { showToast("⚠ في رقم مش مفهوم"); return; }
-      if (!n) { showToast("⚠ اكتب شو وصل لصنف واحد عالأقل"); return; }
+      if (!n) { showToast(poL("⚠ اكتب شو وصل لصنف واحد عالأقل", "⚠ অন্তত একটা জিনিসে «এসেছে» লিখুন")); return; }
       recBtn.disabled = true; recBtn.textContent = "⏳ جاري الحفظ…";
       try {
         const st = await SupaEngine.rpc("receive_purchase_request", { p_id: r.id, p_received: arr, p_note: (document.getElementById("poRecNote") || {}).value || "" });
-        showToast(st === "received" ? "✅ انستلم الطلب كامل" : "✅ انحفظ الاستلام — في أصناف لسا ما وصلت");
+        showToast(st === "received" ? poL("✅ انستلم الطلب كامل", "✅ পুরো অর্ডার বুঝে নেওয়া হয়েছে") : poL("✅ انحفظ الاستلام — في أصناف لسا ما وصلت", "✅ সেভ হয়েছে — কিছু জিনিস এখনো আসেনি"));
         poRequests = await SupaEngine.getPurchaseRequests();
         renderPurchaseRequestsView();
       } catch (e) { recBtn.disabled = false; recBtn.textContent = "📦 تسجيل الاستلام"; showToast("⚠ " + (e.message || e)); }
@@ -378,14 +390,14 @@ async function submitPurchaseRequest() {
   });
   if (bad.length) { showToast("⚠ في رقم مش مفهوم عند: " + bad.slice(0, 3).join("، ")); return; }
   const needed = items.filter(x => x.need > 0);
-  if (!needed.length) { showToast("⚠ اكتب المطلوب لصنف واحد عالأقل"); return; }
+  if (!needed.length) { showToast(poL("⚠ اكتب المطلوب لصنف واحد عالأقل", "⚠ অন্তত একটা জিনিসে «লাগবে» লিখুন")); return; }
   const noHave = needed.filter(x => x.have == null);
   if (noHave.length && !confirm(`في ${noHave.length} صنف مطلوب بدون الكمية الموجودة (${noHave.slice(0, 3).map(x => x.name).join("، ")}${noHave.length > 3 ? "…" : ""}).\nتبعت الطلب هيك؟`)) return;
   poBusy = true; renderPurchaseRequestsView();
   try {
     await SupaEngine.rpc("submit_purchase_request", { p: { section: poSection, branch: poHead.branch, needed_by: poHead.needed_by, priority: poHead.priority, notes: poHead.notes, items } });
     poClearDraft(); poRows = {}; poCustom = []; poHead.notes = "";
-    showToast(`✅ انبعت الطلب (${needed.length} صنف) — وصل تنبيه للمالك`);
+    showToast(poL(`✅ انبعت الطلب (${needed.length} صنف) — وصل تنبيه للمالك`, `✅ অর্ডার পাঠানো হয়েছে (${needed.length}টা জিনিস)`));
     poBusy = false; poMode = "list"; poOpenId = null;
     loadPurchaseRequestsView();
   } catch (e) {
