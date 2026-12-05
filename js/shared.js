@@ -150,7 +150,7 @@ if (typeof document !== "undefined") {
 }
 
 // ---- حفظ تلقائي: بيبعت بس الأصناف اللي تغيّرت وإلها قيمة (الفاضي ما بيمسح رقم محفوظ أبداً) ----
-function createAutosaver({ delay = 1500, collect, send, onStatus }) {
+function createAutosaver({ delay = 1500, collect, send, onStatus, fallback }) {
   let timer = null;
   let running = false;
   async function run() {
@@ -164,6 +164,16 @@ function createAutosaver({ delay = 1500, collect, send, onStatus }) {
       job.commit();
       onStatus("saved");
     } catch (e) {
+      // انقطع النت؟ منحفظ الدفعة بالطابور الدائم على الجهاز (بينبعت لحاله أول ما يرجع النت،
+      // حتى لو الموظف سكّر التطبيق) بدل ما نضل نعيد المحاولة بالذاكرة بس
+      const msg = String((e && e.message) || e || "");
+      const offline = (typeof navigator !== "undefined" && navigator.onLine === false) || (e && (e.name === "AbortError" || e.name === "TypeError")) || /Failed to fetch|NetworkError|Load failed|network|timeout/i.test(msg);
+      if (fallback && offline && typeof Sync !== "undefined" && Sync.enqueue) {
+        try {
+          const f = fallback(job);
+          if (f && Sync.enqueue(f.key + ":" + Date.now(), f.action, f.payload)) { job.commit(); onStatus("queued"); return; }
+        } catch (e2) { /* منكمّل بالمسار العادي */ }
+      }
       onStatus("error", e);
       timer = setTimeout(run, 10000);
     } finally {
@@ -190,6 +200,7 @@ function autosaveStatusText(state, e) {
   const time = new Date().toLocaleTimeString(phLocale(), { hour: "2-digit", minute: "2-digit" });
   if (state === "saving") return "⏳ جاري الحفظ…";
   if (state === "saved") return `✓ تم الحفظ تلقائياً ${time}`;
+  if (state === "queued") return `📴 محفوظ على الجهاز — بينبعت أول ما يرجع النت (${time})`;
   return "⚠ لم يتم الحفظ، نعيد المحاولة — " + ((e && e.message) || "");
 }
 
