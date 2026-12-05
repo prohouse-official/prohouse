@@ -160,6 +160,7 @@
       // الأرقام السرية بالمعاينة: أرقام المعاينة نفسها
       if (fn === "owner_list_pins") return [200, Object.entries(EMPLOYEES).map(([pin, e]) => ({ id: e.id, pin }))];
       if (fn === "owner_set_pin") return [200, { ok: true }];
+      if (fn === "owner_unlock_logins") return [200, 0];
       if (fn === "purchase_save") {
         const row = (body && body.p_row) || {};
         const list = db.purchase_invoices = db.purchase_invoices || [];

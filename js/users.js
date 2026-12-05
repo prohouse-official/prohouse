@@ -44,6 +44,17 @@ async function loadUsersData() {
   }
 }
 
+// فك حظر الدخول (مثلاً موظف غلط بالرقم 5 مرات فانحظرت كل جوالات الفرع) — بدون حذف، بتتعلّم المحاولات كمحلولة
+async function unlockLoginsNow(btn) {
+  if (!confirm("تفك حظر الدخول عن كل الأجهزة المحظورة هلأ؟")) return;
+  btn.disabled = true;
+  try {
+    const n = await SupaEngine.rpc("owner_unlock_logins", {});
+    showToast(n > 0 ? `✅ انفك الحظر (${n} محاولة فاشلة انحلّت)` : "ℹ️ ما في حظر شغّال هلأ");
+  } catch (e) { showToast("⚠ " + (e.message || e)); }
+  btn.disabled = false;
+}
+
 async function renderUsersView() {
   const view = document.getElementById("usersView");
   if (!view) return;
@@ -66,6 +77,7 @@ async function renderUsersView() {
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
           <h3>📋 قائمة حسابات موظفي برو هاوس</h3>
           <button class="btn gold" onclick="openAddUserModal()">➕ إضافة موظف جديد</button>
+          <button class="btn" onclick="unlockLoginsNow(this)">🔓 فك حظر الدخول</button>
         </div>
 
         <div class="order-table-wrap">

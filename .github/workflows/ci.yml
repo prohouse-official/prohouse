@@ -1,0 +1,19 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Unit tests
+        run: node tests/unit.js
+      - name: Install Playwright
+        run: npm i -g playwright@1 && npx playwright install --with-deps chromium
+      - name: Monkey test (كل الشاشات، كل الأدوار — لازم صفر أخطاء)
+        run: NODE_PATH=$(npm root -g) node tests/monkey.js | tee monkey.out && grep -q "UNIQUE ERRORS: 0" monkey.out

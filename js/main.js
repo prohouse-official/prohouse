@@ -536,7 +536,11 @@ async function doLoginSubmit() {
     await Auth.login(pin);
     startApp();
   } catch (e) {
-    errEl.textContent = String(e).replace(/^(Error:\s*)+/, "");
+    let msg = String(e).replace(/^(Error:\s*)+/, "");
+    // الحظر على مستوى الشبكة: موظف يغلط 5 مرات بيحظر كل جوالات الفرع — منوضّح السبب والحل
+    if (/محاولات كثيرة|too many/i.test(msg)) msg += "\nالحظر مؤقت لحماية الحساب، وبيطبّق على كل جوالات هالشبكة. إذا مستعجل كلّم المدير يفك الحظر من «المستخدمين».";
+    errEl.textContent = msg;
+    errEl.style.whiteSpace = "pre-line";
     errEl.classList.remove("hidden");
   } finally {
     btn.disabled = false;
