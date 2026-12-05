@@ -174,6 +174,14 @@
         const { token, ...employee } = e;
         return [200, employee];
       }
+      // ملاحظات التسليم (نسخة مبسطة)
+      if (fn === "add_shift_note" || fn === "set_shift_note_done") {
+        const me = (typeof Auth !== "undefined" && Auth.getEmployee && Auth.getEmployee()) || { id: "", name: "" };
+        const list = db.shift_notes = db.shift_notes || [];
+        if (fn === "add_shift_note") { const id = list.reduce((m, x) => Math.max(m, x.id), 0) + 1; list.push({ id, created_at: new Date().toISOString(), branch: body.p_branch, author_id: me.id, author_name: me.name, text: body.p_text, urgent: !!body.p_urgent, done: false }); persist(); return [200, id]; }
+        const n = list.find(x => x.id === Number(body.p_id)); if (n) { n.done = !!body.p_done; n.done_by = n.done ? me.name : null; n.done_at = n.done ? new Date().toISOString() : null; persist(); }
+        return [200, null];
+      }
       // نموذج طلب المشتريات (نسخة مبسطة)
       if (fn === "submit_purchase_request" || fn === "receive_purchase_request" || fn === "set_purchase_request_status") {
         const me = (typeof Auth !== "undefined" && Auth.getEmployee && Auth.getEmployee()) || { id: "", name: "" };

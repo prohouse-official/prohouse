@@ -359,6 +359,8 @@ async function renderDashboard() {
       <div class="home-hello">${greeting}، ${escHtml(name)} 👋</div>
       <div class="home-sub">${dateLabel}</div>
       ${kitchen ? kitchenCardHtml(kitchen, kitchenSt) : ""}
+      <div id="purAlertsCard"></div>
+      <div id="shiftNotesCard"></div>
       <button type="button" class="home-help-link" data-tab="assistant">💬 عندك سؤال؟ اسأل المساعد</button>
     `;
   } else if (Auth.isBranchStaff()) {
@@ -376,6 +378,7 @@ async function renderDashboard() {
           <span class="home-next-title">${next.icon} ${next.title}</span>
         </button>` : `<div class="home-all-done">✅ خلّصت كل خطوات اليوم. يعطيك العافية!</div>`}
       ${s ? stepsCardHtml(s, false) : ""}
+      <div id="shiftNotesCard"></div>
       ${tabAllowed("custody") ? `<button type="button" class="home-scan" data-tab="custody" data-branch="${s ? s.branch : ""}" data-scan="1">📷 سكان فاتورة مصروف / مشتريات</button>` : ""}
       <div id="pushCardHome" class="push-card-slot"></div>
       <button type="button" class="home-help-link" data-tab="help">📘 أول مرة؟ شوف طريقة الاستخدام</button>
@@ -401,12 +404,16 @@ async function renderDashboard() {
       ${flagged.length ? `<button type="button" class="home-flag" data-tab="report">⚠ ${flagged.length} صنف إرجاعه مرتفع هالشهر ‹</button>` : ""}
       ${tabAllowed("custody") && !Auth.isReadOnly() ? `<button type="button" class="home-scan" data-tab="custody" data-scan="1">📷 سكان فاتورة مصروف / مشتريات</button>` : ""}
       ${Auth.isReadOnly() ? `<div class="home-past-note">👁 حساب المحاسب: تقدر تشوف كل البيانات والتقارير، بدون تعديل.</div>` : ""}
+      <div id="purAlertsCard"></div>
+      <div id="shiftNotesCard"></div>
       <div id="monthAlertsCard"></div>
       <div id="pushCardHome" class="push-card-slot"></div>
     `;
     if ((Auth.isOwner && Auth.isOwner()) || (Auth.isReadOnly && Auth.isReadOnly())) renderMonthAlerts(today);
   }
 
+  renderPurchaseAlertsCard();
+  if (typeof renderShiftNotesCard === "function") renderShiftNotesCard();
   const swiper = document.getElementById("homeSwiper");
   if (swiper) {
     const dots = view.querySelectorAll(".home-dot");
@@ -486,6 +493,23 @@ async function renderMonthAlerts(today) {
   el.innerHTML = lines.length
     ? `<div class="month-alerts"><div class="month-alerts-title">⚠ تنبيهات الشهر</div><ul>${lines.join("")}</ul></div>`
     : `<div class="month-alerts ok">✅ ما فيه تنبيهات هذا الشهر</div>`;
+}
+
+// كرت «طلبات المشتريات» بالرئيسية: المالك يشوف اللي بانتظار الشراء، والمستلمين يشوفوا اللي بالطريق
+async function renderPurchaseAlertsCard() {
+  const box = document.getElementById("purAlertsCard");
+  if (!box || typeof tabAllowed !== "function" || !tabAllowed("purorder") || typeof poCanReceive !== "function") return;
+  try {
+    const list = (await SupaEngine.getPurchaseRequests()) || [];
+    const open = list.filter(r => r.status === "open"), onway = list.filter(r => r.status === "done" || r.status === "partial");
+    const showOpen = Auth.isOwner() || Auth.isReadOnly(), showWay = poCanReceive() || Auth.isReadOnly();
+    const rows = [];
+    if (showOpen && open.length) rows.push(`<button type="button" class="home-flag" data-tab="purorder">🛒 ${open.length} طلب مشتريات بانتظار الشراء ‹</button>`);
+    if (showWay && onway.length) rows.push(`<button type="button" class="home-flag" data-tab="purorder">📦 ${onway.length} طلب مشتريات بالطريق/استلام جزئي — بانتظار الاستلام ‹</button>`);
+    if (!rows.length) return;
+    box.innerHTML = rows.join("");
+    box.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { if (typeof poMode !== "undefined") { poMode = "list"; poOpenId = null; } setActiveTab("purorder"); }));
+  } catch (e) { /* الكرت اختياري */ }
 }
 
 function initDashboardTab() {

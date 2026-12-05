@@ -1,0 +1,9 @@
+-- مطبّق على قاعدة البيانات بتاريخ 2026-12-06 (v6.5)
+-- 1) مراقبة أخطاء التطبيق من جوالات الموظفين: client_errors + log_client_error (حد 8 بالدقيقة للموظف)
+-- 2) ملاحظات التسليم والتعميمات: shift_notes + add_shift_note + set_shift_note_done
+-- 3) إغلاق RLS على جداول bak_* القديمة (البيانات باقية)
+-- (الكود الكامل مطبّق عبر الأداة — هذا الملف مرجع للتوثيق؛ للتفاصيل شوف تعريفات الدوال بقاعدة البيانات)
+-- create table client_errors(id bigserial pk, created_at, employee_id, role, app_version, tab, kind, message, stack, url, ua, fp);
+-- create table shift_notes(id bigserial pk, created_at, branch, author_id, author_name, text, urgent, done, done_by, done_at);
+-- alter table bak_items_full_20261114, bak_custody_move_20261104, bak_tomorrow_orders_nov8_12, bak_tomorrow_orders_20261114,
+--   bak_items_20261113, bak_tomorrow_orders_all_20261114, bak_takrar_boq_20261116 enable row level security;
