@@ -44,8 +44,15 @@ const TAB_ROLE_ACCESS = {
 
 const JUICE_STAFF_ROLES = ["branch_staff", "employee"];
 const LEFT_STAFF_ROLES = ["manager", "branch_staff", "employee"];
+// شاشات المالك قرر يخبّيها عن الموظفين (إعداد hidden_tabs من الإعدادات) — المالك بيشوف كل شي، والأساسيات ما بتنخبّى
+const NEVER_HIDE_TABS = ["dashboard", "help", "assistant", "settings"];
+function hiddenTabs() {
+  const raw = (typeof currentSettings !== "undefined" && currentSettings.hidden_tabs) || "";
+  return String(raw).split(",").map(x => x.trim()).filter(x => x && !NEVER_HIDE_TABS.includes(x));
+}
 function tabAllowed(tab) {
   const role = Auth.role();
+  if (role !== "owner" && hiddenTabs().includes(tab)) return false;
   if (tab === "report" && typeof isChefReportOnlyUser === "function" && isChefReportOnlyUser()) return true;
   if (!(role && TAB_ROLE_ACCESS[tab] && TAB_ROLE_ACCESS[tab].includes(role))) return false;
   if (tab === "juices" && JUICE_STAFF_ROLES.includes(role)) {

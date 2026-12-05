@@ -65,6 +65,34 @@ function renderCategoryOrderList() {
   });
 }
 
+// الشاشات القابلة للإخفاء + نشاطها (يتعبّى لاحقاً من قاعدة البيانات)
+const HIDEABLE_TABS = [
+  ["receiving", "📦 الاستلام"], ["remaining", "📊 المتبقي والجرد"], ["custody", "💰 العهدة والمصروفات"], ["tomorrow", "📋 طلبية بكرة"],
+  ["opening", "📷 التوثيق بالصور"], ["attendance", "🕘 الحضور والانصراف"], ["juices", "🧊 جرد الثلاجة"], ["salads", "🥗 تجهيز السلطات"],
+  ["ktasks", "👨‍🍳 مهام المطبخ"], ["production", "🏭 تسجيل الإنتاج"], ["leftovers", "♻️ المستلم المتبقي"], ["labels", "🏷️ الملصقات"],
+  ["purorder", "🛒 نموذج طلب المشتريات"], ["purchases", "🧾 المشتريات"], ["inventory", "📦 المخزون"], ["costing", "🧮 تكلفة المنتجات"], ["report", "📈 التقارير"]
+];
+let tabUsage = {};
+function hiddenTabsListHtml() {
+  const hidden = hiddenTabs();
+  return HIDEABLE_TABS.map(([k, label]) => `<label class="ht-row"><input type="checkbox" data-htab="${k}" ${hidden.includes(k) ? "checked" : ""}> <span>${label}</span> <small>${tabUsage[k] != null ? tabUsage[k] + " ✎" : ""}</small></label>`).join("");
+}
+async function loadTabUsage() {
+  try {
+    const since = addDaysStr(todayStr(), -30);
+    const cnt = async (q) => { const r = await SupaEngine.rpcGet(q + "&limit=1000"); return (r || []).length; };
+    const tabs = {
+      receiving: `daily_entries?select=item_id&received=gt.0&date=gte.${since}`, remaining: `daily_entries?select=item_id&remaining=not.is.null&date=gte.${since}`,
+      custody: `custody_closings?select=date&date=gte.${since}`, tomorrow: `tomorrow_orders?select=item_id&date=gte.${since}`,
+      attendance: `attendance_log?select=id&date=gte.${since}`, juices: `juice_counts?select=juice_id&date=gte.${since}`,
+      salads: `salad_checks?select=date&date=gte.${since}`, ktasks: `kitchen_task_checks?select=date&date=gte.${since}`,
+      production: `production_checks?select=date&date=gte.${since}`, leftovers: `leftover_checks?select=date&date=gte.${since}`
+    };
+    await Promise.all(Object.entries(tabs).map(async ([k, q]) => { try { tabUsage[k] = await cnt(q); } catch (e) { /* */ } }));
+    const box = document.getElementById("hiddenTabsList"); if (box) box.innerHTML = hiddenTabsListHtml();
+  } catch (e) { /* اختياري */ }
+}
+
 function renderSettingsView() {
   const view = document.getElementById("settingsView");
   if (!view) return;
@@ -74,6 +102,13 @@ function renderSettingsView() {
       <h3>👥 المستخدمون والصلاحيات</h3>
       <p class="settings-hint">إضافة الموظفين، أدوارهم، أرقامهم السرية والفروع المسموحة.</p>
       <button class="btn gold" id="openUsersBtn">فتح المستخدمين والصلاحيات</button>
+    </div>
+
+    <div class="settings-card" id="hiddenTabsCard">
+      <h3>🧹 تخفيف الشاشات عن الموظفين</h3>
+      <p class="settings-hint">علّم الشاشة اللي ما بتستعملوها ورح تنخبّى عن كل الموظفين (إنت بتضل تشوفها). ما بينحذف شي — ترجّعها بأي وقت. الأرقام = كم مرة انسجّل بيها شي آخر 30 يوم.</p>
+      <div id="hiddenTabsList">${hiddenTabsListHtml()}</div>
+      <button class="btn gold" id="saveHiddenTabsBtn">حفظ</button>
     </div>
 
     <div class="settings-card">
@@ -204,6 +239,16 @@ function renderSettingsView() {
     showToast("تم حفظ ترتيب التصنيفات");
   });
 
+  loadTabUsage();
+  document.getElementById("saveHiddenTabsBtn").addEventListener("click", () => {
+    const list = [...document.querySelectorAll("#hiddenTabsList [data-htab]:checked")].map(i => i.dataset.htab).join(",");
+    const payload = { hidden_tabs: list };
+    currentSettings = { ...currentSettings, ...payload };
+    Sync.cacheSet("settings", currentSettings);
+    Sync.enqueue("saveSettings:hidden_tabs", "saveSettings", payload);
+    if (typeof applyRoleUiGating === "function") applyRoleUiGating();
+    showToast(list ? "✅ انحفظ — الشاشات المعلّمة انخبّت عن الموظفين" : "✅ كل الشاشات ظاهرة");
+  });
   if (typeof bindReminderSettings === "function") bindReminderSettings();
   document.getElementById("openUsersBtn").addEventListener("click", () => setActiveTab("users"));
 

@@ -4157,3 +4157,7 @@ button:focus:not(:focus-visible), select:focus:not(:focus-visible){ outline:none
 .sn-row select{ flex:1 1 140px; padding:10px 8px; border:1.5px solid #ccc; border-radius:12px; font-family:inherit; background:#fff; }
 .sn-urg{ display:flex; gap:6px; align-items:center; font-size:14px; }
 .sn-done summary{ cursor:pointer; color:#555; font-size:14px; padding:6px 0; }
+.ht-row{ display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid #eee; font-size:15px; }
+.ht-row input{ width:22px; height:22px; flex:0 0 22px; }
+.ht-row span{ flex:1; }
+.ht-row small{ color:#777; min-width:48px; text-align:left; }
