@@ -43,6 +43,7 @@ const receivingAutosave = createAutosaver({
     };
   },
   send: (job) => Sync.postOnce("saveDay", job.payload),
+  fallback: (job) => ({ key: "saveDay:" + job.date + ":" + job.branch, action: "saveDay", payload: job.payload }),
   onStatus(state, e) {
     const el = document.getElementById("receivingSaveStatus");
     if (!el) return;

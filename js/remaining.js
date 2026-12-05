@@ -47,6 +47,7 @@ const remainingAutosave = createAutosaver({
     };
   },
   send: (job) => Sync.postOnce("saveRemainingReport", job.payload),
+  fallback: (job) => ({ key: "saveRemainingReport:" + (job.payload && job.payload.date) + ":" + (job.payload && job.payload.branch), action: "saveRemainingReport", payload: job.payload }),
   onStatus(state, e) {
     const el = document.getElementById("remainingSaveStatus");
     if (!el) return;
