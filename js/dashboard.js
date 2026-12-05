@@ -506,8 +506,8 @@ async function renderPurchaseAlertsCard() {
     const open = list.filter(r => r.status === "open"), onway = list.filter(r => r.status === "done" || r.status === "partial");
     const showOpen = Auth.isOwner() || Auth.isReadOnly(), showWay = poCanReceive() || Auth.isReadOnly();
     const rows = [];
-    if (showOpen && open.length) rows.push(`<button type="button" class="home-flag" data-tab="purorder">🛒 ${open.length} طلب مشتريات بانتظار الشراء ‹</button>`);
-    if (showWay && onway.length) rows.push(`<button type="button" class="home-flag" data-tab="purorder">📦 ${onway.length} طلب مشتريات بالطريق/استلام جزئي — بانتظار الاستلام ‹</button>`);
+    if (showOpen && open.length) rows.push(`<button type="button" class="home-flag" data-tab="purorder">🛒 ${typeof poL === "function" ? poL(`${open.length} طلب مشتريات بانتظار الشراء`, `${open.length}টা কেনাকাটার অর্ডার কেনার অপেক্ষায়`) : `${open.length} طلب مشتريات بانتظار الشراء`} ‹</button>`);
+    if (showWay && onway.length) rows.push(`<button type="button" class="home-flag" data-tab="purorder">📦 ${typeof poL === "function" ? poL(`${onway.length} طلب مشتريات بالطريق/استلام جزئي — بانتظار الاستلام`, `${onway.length}টা কেনাকাটার অর্ডার আসছে/আংশিক এসেছে — বুঝে নিতে হবে`) : `${onway.length} طلب مشتريات بالطريق/استلام جزئي — بانتظار الاستلام`} ‹</button>`);
     if (!rows.length) return;
     box.innerHTML = rows.join("");
     box.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { if (typeof poMode !== "undefined") { poMode = "list"; poOpenId = null; } setActiveTab("purorder"); }));
