@@ -106,6 +106,9 @@ const SupaEngine = (() => {
   }
 
   // نداء دالة بالداتابيس (RPC) — الجلسة بتنبعت بالهيدر متل كل الطلبات
+  // قراءة جدول بمسار REST (للشاشات اللي بدها استعلام مباشر)
+  async function rpcGet(endpoint) { return query(endpoint); }
+
   async function rpc(name, body) {
     return query("rpc/" + name, { method: "POST", body: JSON.stringify(body || {}) });
   }
@@ -1251,6 +1254,7 @@ const SupaEngine = (() => {
     saveProduction,
     saveSaladCheck,
     rpc,
+    rpcGet,
     login,
     changePin,
     getItems,

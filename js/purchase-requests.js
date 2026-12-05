@@ -53,6 +53,7 @@ let poCustom = [];         // أصناف أخرى: [{name, pack, unit, have, nee
 let poHead = { branch: "", needed_by: "", priority: "عادي", notes: "" };
 let poSearch = "";
 let poRequests = [];
+let poHist = [];           // آخر الطلبات (لعرض «آخر طلب» وزر «كرّر آخر طلب»)
 let poOpenId = null;
 let poBusy = false;
 let poLoadSeq = 0;
@@ -110,6 +111,29 @@ function poLoadDraft() {
 }
 function poClearDraft() { try { localStorage.removeItem(poDraftKey()); } catch (e) { /* */ } }
 
+// آخر مرة انطلب فيها كل صنف (من آخر طلبات القسم): code → {need, unit, at}
+function poLastMap(section) {
+  const m = {};
+  (poHist || []).filter(r => r.section === section).forEach(r => {   // الأحدث أول
+    (Array.isArray(r.items) ? r.items : []).forEach(x => { if (x.code && Number(x.need) > 0 && !m[x.code]) m[x.code] = { need: Number(x.need), unit: x.unit, at: r.created_at }; });
+  });
+  return m;
+}
+function poAgo(iso) {
+  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  return d <= 0 ? poL("اليوم", "আজ") : d === 1 ? poL("أمس", "গতকাল") : poL(`قبل ${d} يوم`, `${d} দিন আগে`);
+}
+function poRepeatLast() {
+  const last = (poHist || []).find(r => r.section === poSection);
+  if (!last) { showToast(poL("ما في طلب سابق لهالقسم", "এই বিভাগে আগের কোনো অর্ডার নেই")); return; }
+  let n = 0;
+  (Array.isArray(last.items) ? last.items : []).forEach(x => {
+    if (x.code && Number(x.need) > 0) { const r = poRows[x.code] = poRows[x.code] || {}; r.need = String(x.need); r.unit = x.unit; n++; }
+  });
+  poSaveDraft(); renderPurchaseRequestsView();
+  showToast(poL(`✅ انعبّى ${n} صنف من آخر طلب — عدّل «الموجود» والكميات`, `✅ আগের অর্ডার থেকে ${n}টা জিনিস বসানো হলো — «আছে» আর পরিমাণ ঠিক করুন`));
+}
+
 function poDefaultBranch() {
   const mine = (Auth.branches && Auth.branches()) || [];
   const hit = PO_BRANCHES.find(b => mine.includes(b.v));
@@ -130,6 +154,7 @@ async function loadPurchaseRequestsView() {
   try {
     if (poMode === "new") {
       if (!poItems.length) poItems = await SupaEngine.getPurchaseItems();
+      try { poHist = await SupaEngine.getPurchaseRequests(); } catch (e) { poHist = []; }
     } else {
       poRequests = await SupaEngine.getPurchaseRequests();
     }
@@ -165,6 +190,8 @@ function poNewHtml(allowed) {
   const groups = [];
   shown.forEach(i => { let g = groups.find(x => x.name === (i.supplier || i.grp || "")); if (!g) groups.push(g = { name: i.supplier || i.grp || "", items: [] }); g.items.push(i); });
   const nNeed = poCountNeed();
+  const lastMap = poLastMap(poSection);
+  const hasLast = (poHist || []).some(r => r.section === poSection);
   return `
     <div class="item-card">
       <div class="po-secs">${PO_SECTIONS.filter(s => allowed.includes(s.k)).map(s =>
@@ -175,12 +202,13 @@ function poNewHtml(allowed) {
         <div class="field"><label>${poL("الأولوية", "জরুরি কিনা")}</label><select id="poPriority">${PO_PRIORITIES.map(p => `<option value="${p}" ${p === poHead.priority ? "selected" : ""}>${poW(p)}</option>`).join("")}</select></div>
       </div>
       <div class="cust-hint">${poL("اكتب الموجود عندك والمطلوب لكل صنف (بتقبل كسور متل 0.5 و 0.25). الصنف اللي ما بدك منه اتركه فاضي.", "প্রতিটা জিনিসের জন্য লিখুন: কতটা আছে আর কতটা লাগবে (০.৫ বা ০.২৫ লেখা যায়)। যেটা লাগবে না সেটা খালি রাখুন।")}</div>
+      ${hasLast ? `<button type="button" class="btn" id="poRepeat">${poL("🔁 كرّر آخر طلب", "🔁 আগের অর্ডার আবার")}</button>` : ""}
       <input type="search" id="poSearch" class="po-search" placeholder="${poL("🔍 دوّر على صنف…", "🔍 খুঁজুন…")}" value="${escHtml(poSearch)}">
     </div>
     ${groups.map(g => `<div class="item-card po-group">
       <div class="po-gname">${escHtml(poW(g.name))}</div>
       <div class="po-thead"><span>${poL("الصنف", "জিনিস")}</span><span>${poL("الموجود", "আছে")}</span><span>${poL("المطلوب", "লাগবে")}</span><span>${poL("الوحدة", "একক")}</span></div>
-      ${g.items.map(poRowHtml).join("")}
+      ${g.items.map(i => poRowHtml(i, lastMap)).join("")}
     </div>`).join("") || `<div class="item-card"><div class="cust-hint">ما في أصناف بهالبحث.</div></div>`}
     <div class="item-card po-group">
       <div class="po-gname">${poL("أصناف أخرى", "অন্য জিনিস")}</div>
@@ -196,12 +224,13 @@ function poNewHtml(allowed) {
     </div>`;
 }
 
-function poRowHtml(i) {
+function poRowHtml(i, lastMap) {
+  lastMap = lastMap || {};
   const r = poRows[i.code] || {};
   const units = (i.units && i.units.length ? i.units : ["حبة"]);
   const unit = r.unit && units.includes(r.unit) ? r.unit : units[0];
   return `<div class="po-row ${poNum(r.need) > 0 ? "need" : ""}" data-pocode="${escHtml(i.code)}">
-    <div class="po-name">${escHtml(poL(i.name, poItemBn(i.code)))}${i.pack ? `<small>${escHtml(i.pack)}</small>` : ""}</div>
+    <div class="po-name">${escHtml(poL(i.name, poItemBn(i.code)))}${i.pack ? `<small>${escHtml(i.pack)}</small>` : ""}${lastMap[i.code] ? `<small class="po-last">${poL("آخر طلب", "শেষ অর্ডার")}: ${escHtml(poFmt(lastMap[i.code].need))} ${escHtml(poW(lastMap[i.code].unit || ""))} · ${poAgo(lastMap[i.code].at)}</small>` : ""}</div>
     <input type="text" inputmode="decimal" class="po-in" data-pof="have" value="${escHtml(r.have ?? "")}" aria-label="الموجود">
     <input type="text" inputmode="decimal" class="po-in" data-pof="need" value="${escHtml(r.need ?? "")}" aria-label="المطلوب">
     <select class="po-unit" data-pof="unit">${units.map(u => `<option value="${escHtml(u)}" ${u === unit ? "selected" : ""}>${escHtml(poW(u))}</option>`).join("")}</select>
@@ -331,6 +360,7 @@ function bindPurchaseRequestsView() {
     view.querySelectorAll("[data-podel]").forEach(b => b.addEventListener("click", () => { poCustom.splice(Number(b.dataset.podel), 1); poSaveDraft(); renderPurchaseRequestsView(); }));
     document.getElementById("poAddCustom").addEventListener("click", () => { poCustom.push({ unit: "حبة" }); poSaveDraft(); renderPurchaseRequestsView(); });
     document.getElementById("poSubmit").addEventListener("click", submitPurchaseRequest);
+    const rep = document.getElementById("poRepeat"); if (rep) rep.addEventListener("click", poRepeatLast);
   } else {
     view.querySelectorAll("[data-poopen]").forEach(b => b.addEventListener("click", () => { poOpenId = Number(b.dataset.poopen); renderPurchaseRequestsView(); window.scrollTo(0, 0); }));
     const back = document.getElementById("poBack");
