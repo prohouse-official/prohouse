@@ -140,6 +140,16 @@ async function buildPlan(changes) {
       if (same(oldV, newV)) continue;
       items.push({ id: full.id, product: nameOf(full), field, old: oldV ?? null, new: newV });
     }
+    if (ch.replace_images && ch.replace_images.length) {
+      const files = ch.replace_images.map(img => {
+        const f = path.resolve(img);
+        if (!fs.existsSync(f)) throw new Error(`الصورة مش موجودة: ${img}`);
+        return f;
+      });
+      const sha = crypto.createHash("sha1").update(files.map(f => fs.readFileSync(f)).reduce((a, b) => Buffer.concat([a, b]))).digest("hex").slice(0, 10);
+      const oldCount = (full.images || []).length;
+      items.push({ id: full.id, product: nameOf(full), field: "replace_images", old: `${oldCount} صور قديمة`, new: `${files.length} صور جديدة بالأول (القديمة بتنزل لآخر المعرض، ما بتنحذف)`, files, sha, alt: ch.alt_text || nameOf(full), old_image_ids: (full.images || []).map(i => i.id) });
+    }
     for (const img of ch.add_images || []) {
       const f = path.resolve(img);
       if (!fs.existsSync(f)) throw new Error(`الصورة مش موجودة: ${img}`);
@@ -147,7 +157,7 @@ async function buildPlan(changes) {
       items.push({ id: full.id, product: nameOf(full), field: "add_image", old: `${(full.images || []).length} صور`, new: path.basename(f), file: f, sha: hash, alt: ch.alt_text || nameOf(full) });
     }
   }
-  const code = crypto.createHash("sha256").update(JSON.stringify(items.map(i => [i.id, i.field, i.old, i.new, i.sha || ""]))).digest("hex").slice(0, 6).toUpperCase();
+  const code = crypto.createHash("sha256").update(JSON.stringify(items.map(i => [i.id, i.field, i.old, i.new, i.sha || "", i.old_image_ids || []]))).digest("hex").slice(0, 6).toUpperCase();
   return { created_at: new Date().toISOString(), store_id: STORE_ID, code, items };
 }
 
@@ -178,7 +188,7 @@ async function applyPlan(planFile, confirm, limit) {
   for (const id of allowIds) {
     const cur = clean(await getProduct(id));
     backup.products.push(cur);
-    for (const it of items.filter(i => i.id === id && i.field !== "add_image")) {
+    for (const it of items.filter(i => i.id === id && !["add_image", "replace_images"].includes(i.field))) {
       if (!same(cur[it.field], it.old)) {
         throw new Error(`"${it.product}" (${it.field}) تغيّر من وقت الخطة — اعمل خطة جديدة. ما انعمل أي تعديل.`);
       }
@@ -194,13 +204,31 @@ async function applyPlan(planFile, confirm, limit) {
   for (const id of allowIds) {
     const its = items.filter(i => i.id === id);
     const patch = {};
-    for (const it of its.filter(i => i.field !== "add_image")) patch[it.field] = it.new;
+    for (const it of its.filter(i => !["add_image", "replace_images"].includes(i.field))) patch[it.field] = it.new;
     if (Object.keys(patch).length) {
       await zid("PATCH", `/products/${id}/`, { json: patch });
       const after = clean(await getProduct(id));
       for (const [f, v] of Object.entries(patch)) {
         results.push({ product: its[0].product, field: f, ok: same(after[f], v) || (typeof v === "object" && v && Object.entries(v).every(([k, x]) => same((after[f] || {})[k], x))) });
       }
+    }
+    for (const it of its.filter(i => i.field === "replace_images")) {
+      const newIds = [];
+      for (const f of it.files) {
+        const fd = new FormData();
+        fd.append("image", new Blob([fs.readFileSync(f)], { type: "image/jpeg" }), path.basename(f));
+        fd.append("alt_text", it.alt || it.product);
+        const r = await zid("POST", `/products/${id}/images/`, { form: fd });
+        if (r && r.id) newIds.push(r.id);
+      }
+      // ترتيب: الجديدة بالأول بنفس ترتيب الملفات، والقديمة بعدها (بدون حذف)
+      const order = [...newIds, ...it.old_image_ids];
+      for (let k = 0; k < order.length; k++) {
+        await zid("PATCH", `/products/${id}/images/${order[k]}/`, { json: { display_order: k + 1 } });
+      }
+      const after = await getProduct(id);
+      const firstOk = after.images && after.images[0] && after.images[0].id === newIds[0];
+      results.push({ product: it.product, field: `صور: انرفع ${newIds.length} من ${it.files.length}`, ok: newIds.length === it.files.length && firstOk });
     }
     for (const it of its.filter(i => i.field === "add_image")) {
       const fd = new FormData();
