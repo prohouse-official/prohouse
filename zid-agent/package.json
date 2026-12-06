@@ -1,0 +1,12 @@
+{
+  "name": "zid-agent",
+  "version": "1.0.0",
+  "description": "أداة إدارة متجر زد (مرحة العيد): قراءة، خطة تعديل بجدول قبل/بعد، تنفيذ بموافقة، نسخ احتياطي واسترجاع",
+  "main": "zid.js",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "list": "node zid.js list",
+    "test": "node test.js"
+  }
+}

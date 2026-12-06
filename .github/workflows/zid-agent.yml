@@ -1,0 +1,78 @@
+name: Zid Agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "list = عرض | plan = جدول قبل/بعد بدون تعديل | apply = تنفيذ بعد الموافقة"
+        required: true
+        default: list
+        type: choice
+        options: [list, plan, apply]
+      changes:
+        description: "ملف التعديلات (JSON) — للـ plan والـ apply"
+        required: false
+        default: ""
+      confirm:
+        description: "رمز الموافقة من نتيجة plan (للـ apply بس)"
+        required: false
+        default: ""
+      limit:
+        description: "عدد المنتجات بالتنفيذ (1 للتجربة، فاضي = الكل)"
+        required: false
+        default: "1"
+
+concurrency:
+  group: zid-agent
+  cancel-in-progress: false
+
+jobs:
+  zid:
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ./zid-agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Write changes file
+        if: inputs.command != 'list'
+        env:
+          CHANGES: ${{ inputs.changes }}
+        run: |
+          if [ -z "$CHANGES" ]; then echo "لازم تعبّي changes"; exit 1; fi
+          printf '%s' "$CHANGES" > changes.json
+      - name: Run
+        env:
+          ZID_MANAGER_TOKEN: ${{ secrets.ZID_MANAGER_TOKEN }}
+          CMD: ${{ inputs.command }}
+          CONFIRM: ${{ inputs.confirm }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          if [ -z "$ZID_MANAGER_TOKEN" ]; then echo "السر ZID_MANAGER_TOKEN مش موجود"; exit 1; fi
+          case "$CMD" in
+            list) node zid.js list | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            plan) node zid.js plan changes.json | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            apply)
+              # الخطة بتنحسب من جديد من المتجر، والرمز لازم يطابقها بالضبط
+              node zid.js plan changes.json > plan.out
+              PLAN=$(ls -t plans/plan-*.json | head -1)
+              ARGS="--confirm $CONFIRM"; [ -n "$LIMIT" ] && ARGS="$ARGS --limit $LIMIT"
+              node zid.js apply "$PLAN" $ARGS | tee -a "$GITHUB_STEP_SUMMARY" ;;
+          esac
+      - name: Upload plans & backups
+        if: always() && inputs.command != 'list'
+        uses: actions/upload-artifact@v4
+        with:
+          name: zid-agent-${{ github.run_id }}
+          path: |
+            zid-agent/plans/
+            zid-agent/backups/
+          if-no-files-found: ignore
+          retention-days: 90
