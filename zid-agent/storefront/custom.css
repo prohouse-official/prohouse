@@ -1,0 +1,19 @@
+/* ===== مرحة العيد — تنسيق مخصص (أخضر وذهبي) ===== */
+:root{--mz-green:#1F5234;--mz-green-2:#2C6B45;--mz-gold:#E0A218;--mz-gold-2:#F6D365;--mz-cream:#FFFDF7}
+/* أزرار "أضف للسلة" والأزرار الثانوية: أخضر معبّى وذهبي عند المرور */
+.btn.btn-outlined{background:var(--mz-green)!important;color:#fff!important;border-color:var(--mz-green)!important;border-radius:999px!important;font-weight:700;transition:background .2s,transform .15s,box-shadow .2s}
+.btn.btn-outlined:hover{background:var(--mz-gold)!important;border-color:var(--mz-gold)!important;color:var(--mz-green)!important;box-shadow:0 6px 18px rgba(224,162,24,.35)}
+.btn.btn-outlined:active{transform:scale(.97)}
+.btn.btn-primary,.btn-primary{border-radius:999px!important;font-weight:700}
+/* بطاقات المنتجات */
+[class*="product-card"] img,.product-card img{border-radius:14px}
+[class*="product-card"],.product-card{transition:transform .25s ease}
+[class*="product-card"]:hover,.product-card:hover{transform:translateY(-4px)}
+/* عناوين الأقسام بخط ذهبي تحتها */
+section h2{position:relative;padding-bottom:10px}
+section h2::after{content:"";position:absolute;bottom:0;inset-inline-start:0;width:56px;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--mz-gold),var(--mz-gold-2))}
+/* الهيدر */
+header{box-shadow:0 2px 14px rgba(31,82,52,.08)}
+/* شارة السلة */
+.mz-cart-bump{animation:mzBump .6s ease}
+@keyframes mzBump{0%{transform:scale(1)}30%{transform:scale(1.35) rotate(-8deg)}60%{transform:scale(.92)}100%{transform:scale(1)}}

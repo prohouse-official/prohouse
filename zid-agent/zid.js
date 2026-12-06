@@ -43,10 +43,13 @@ function token() {
 
 // ---------- الاتصال ----------
 let lastCall = 0;
-async function zid(method, url, { json, form, lang = "ar", allowImageDelete = false } = {}) {
+async function zid(method, url, { json, form, lang = "ar", allowImageDelete = false, allowCategoryDelete = false } = {}) {
   if (String(method).toUpperCase() === "DELETE") {
-    // حذف المنتجات ممنوع نهائياً. حذف صورة مسموح بس من خطوة remove_old_images بعد ما تنحفظ نسخة منها
-    if (!(allowImageDelete && /^\/products\/[^/]+\/images\/[^/]+\/$/.test(url))) {
+    // حذف المنتجات ممنوع نهائياً. حذف صورة مسموح بس من خطوة remove_old_images بعد ما تنحفظ نسخة منها،
+    // وحذف تصنيف مسموح بس بطلب صريح من المالك (بعد حفظ اسمه ومنتجاته)
+    const okImage = allowImageDelete && /^\/products\/[^/]+\/images\/[^/]+\/$/.test(url);
+    const okCategory = allowCategoryDelete && /^\/managers\/store\/categories\/\d+\/delete$/.test(url);
+    if (!(okImage || okCategory)) {
       throw new Error("ممنوع الحذف بهالأداة. استعمل الإخفاء (is_published=false).");
     }
   }
