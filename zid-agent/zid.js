@@ -43,9 +43,12 @@ function token() {
 
 // ---------- الاتصال ----------
 let lastCall = 0;
-async function zid(method, url, { json, form, lang = "ar" } = {}) {
+async function zid(method, url, { json, form, lang = "ar", allowImageDelete = false } = {}) {
   if (String(method).toUpperCase() === "DELETE") {
-    throw new Error("ممنوع الحذف بهالأداة. استعمل الإخفاء (is_published=false).");
+    // حذف المنتجات ممنوع نهائياً. حذف صورة مسموح بس من خطوة remove_old_images بعد ما تنحفظ نسخة منها
+    if (!(allowImageDelete && /^\/products\/[^/]+\/images\/[^/]+\/$/.test(url))) {
+      throw new Error("ممنوع الحذف بهالأداة. استعمل الإخفاء (is_published=false).");
+    }
   }
   const wait = lastCall + MIN_GAP_MS - Date.now();
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
@@ -140,6 +143,12 @@ async function buildPlan(changes) {
       if (same(oldV, newV)) continue;
       items.push({ id: full.id, product: nameOf(full), field, old: oldV ?? null, new: newV });
     }
+    if (ch.remove_images_after !== undefined) {
+      const keep = Number(ch.remove_images_after);
+      const imgs = [...(full.images || [])].sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+      const gone = imgs.slice(keep);
+      if (gone.length) items.push({ id: full.id, product: nameOf(full), field: "remove_old_images", old: `${imgs.length} صور`, new: `بتضل أول ${keep}، وبتنشال ${gone.length} (بعد ما تنحفظ نسخة منها)`, remove: gone.map(i => ({ id: i.id, url: (i.image && (i.image.full_size || i.image.large)) || "" })) });
+    }
     if (ch.replace_images && ch.replace_images.length) {
       const files = ch.replace_images.map(img => {
         const f = path.resolve(img);
@@ -157,7 +166,7 @@ async function buildPlan(changes) {
       items.push({ id: full.id, product: nameOf(full), field: "add_image", old: `${(full.images || []).length} صور`, new: path.basename(f), file: f, sha: hash, alt: ch.alt_text || nameOf(full) });
     }
   }
-  const code = crypto.createHash("sha256").update(JSON.stringify(items.map(i => [i.id, i.field, i.old, i.new, i.sha || "", i.old_image_ids || []]))).digest("hex").slice(0, 6).toUpperCase();
+  const code = crypto.createHash("sha256").update(JSON.stringify(items.map(i => [i.id, i.field, i.old, i.new, i.sha || "", i.old_image_ids || [], (i.remove || []).map(r => r.id)]))).digest("hex").slice(0, 6).toUpperCase();
   return { created_at: new Date().toISOString(), store_id: STORE_ID, code, items };
 }
 
@@ -188,7 +197,7 @@ async function applyPlan(planFile, confirm, limit) {
   for (const id of allowIds) {
     const cur = clean(await getProduct(id));
     backup.products.push(cur);
-    for (const it of items.filter(i => i.id === id && !["add_image", "replace_images"].includes(i.field))) {
+    for (const it of items.filter(i => i.id === id && !["add_image", "replace_images", "remove_old_images"].includes(i.field))) {
       if (!same(cur[it.field], it.old)) {
         throw new Error(`"${it.product}" (${it.field}) تغيّر من وقت الخطة — اعمل خطة جديدة. ما انعمل أي تعديل.`);
       }
@@ -204,13 +213,28 @@ async function applyPlan(planFile, confirm, limit) {
   for (const id of allowIds) {
     const its = items.filter(i => i.id === id);
     const patch = {};
-    for (const it of its.filter(i => !["add_image", "replace_images"].includes(i.field))) patch[it.field] = it.new;
+    for (const it of its.filter(i => !["add_image", "replace_images", "remove_old_images"].includes(i.field))) patch[it.field] = it.new;
     if (Object.keys(patch).length) {
       await zid("PATCH", `/products/${id}/`, { json: patch });
       const after = clean(await getProduct(id));
       for (const [f, v] of Object.entries(patch)) {
         results.push({ product: its[0].product, field: f, ok: same(after[f], v) || (typeof v === "object" && v && Object.entries(v).every(([k, x]) => same((after[f] || {})[k], x))) });
       }
+    }
+    for (const it of its.filter(i => i.field === "remove_old_images")) {
+      const dir = path.join(BACKUP_DIR, "images", id);
+      fs.mkdirSync(dir, { recursive: true });
+      let removed = 0;
+      for (const r of it.remove) {
+        // 1) نحفظ الصورة عندنا أول، وإذا ما انحفظت ما منشيلها
+        const res = await fetch(r.url);
+        if (!res.ok) { console.log(`⚠ ما قدرت أحفظ صورة من "${it.product}" — ما شلتها`); continue; }
+        fs.writeFileSync(path.join(dir, `${r.id}${path.extname(new URL(r.url).pathname) || ".jpg"}`), Buffer.from(await res.arrayBuffer()));
+        fs.writeFileSync(path.join(dir, `${r.id}.url.txt`), r.url);
+        await zid("DELETE", `/products/${id}/images/${r.id}/`, { allowImageDelete: true });
+        removed++;
+      }
+      results.push({ product: it.product, field: `صور قديمة: انحفظت وانشالت ${removed} من ${it.remove.length}`, ok: removed === it.remove.length });
     }
     for (const it of its.filter(i => i.field === "replace_images")) {
       const newIds = [];

@@ -8,7 +8,7 @@ assert.strictEqual(findProduct(ps, "صادوه").id, "2");
 assert.strictEqual(findProduct(ps, "S1").id, "1");
 assert.strictEqual(findProduct(ps, "كبريت").id, "1");
 assert.throws(() => findProduct(ps, "غير موجود"));
-zid("DELETE", "/products/1/").then(() => { throw new Error("DELETE لازم ينرفض"); }, e => {
+zid("DELETE", "/products/1/", { allowImageDelete: true }).then(() => { throw new Error("DELETE لازم ينرفض"); }, e => {
   assert.ok(/ممنوع الحذف/.test(e.message));
   console.log("✔ كل الاختبارات نجحت");
 });
