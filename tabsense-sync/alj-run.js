@@ -13,11 +13,12 @@ const SUPA_URL = String(config.supabaseUrl || "https://sadtinfdwucwrxlmwxov.supa
 const ANON = config.supabaseAnonKey || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNhZHRpbmZkd3Vjd3J4bG13eG92Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk1NTM4MDgsImV4cCI6MjEwNTEyOTgwOH0.jMtjOIBQIuv0N0Q4ms9LJ5ys3h3lfakND4pVQXNbU2w";
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-// تشغيل GitHub المجدول أحياناً بيتأخر لبعد منتصف الليل بتوقيت الرياض — لو الساعة قبل ٨ الصبح نسحب يوم أمس مو اليوم
+// تشغيل GitHub المجدول بيتأخر ساعات (مرات لليوم الثاني). اليوم ما بيكتمل إلا بعد إغلاق الفرع (٦ المسا):
+// لو الساعة قبل ٦ المسا بتوقيت الرياض نسحب يوم أمس (المكتمل) مو اليوم الناقص — صار مع ٢/١٢ (طلب واحد بس)
 const riyadhToday = () => {
   const now = new Date();
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "2-digit", hour12: false }).format(now));
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(hour < 8 ? new Date(now.getTime() - 86400000) : now);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(hour < 18 ? new Date(now.getTime() - 86400000) : now);
 };
 function dateList(start, end) {
   const out = [];
