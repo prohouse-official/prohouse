@@ -1,7 +1,7 @@
 // ==================== نموذج طلب المشتريات ====================
 // بدل نماذج قوقل الأربعة: لكل صنف الكمية الموجودة والمطلوبة والوحدة. الأصناف من جدول purchase_items
 // (ملف نقل النماذج — 272 صنف)، والطلب بينحفظ بدالة submit_purchase_request اللي بتبعت تنبيه للمالكين.
-// مين بيعبّي: الشيف وفريق المطبخ (الخضار، المواد الخام، القهوة) · أبو يونس (البلاستيك والمنظفات) · المالك كل الأقسام.
+// مين بيعبّي: الشيف وفريق المطبخ (الخضار، المواد الخام، القهوة) · أبو يونس (البلاستيك والمنظفات والقهوة) · المالك كل الأقسام.
 // بتتغير من إعداد purchase_request_access: {"veg":["chef","kitchen"],"plastic":["emp_4"],...} (دور أو رقم موظف).
 
 const PO_SECTIONS = [
@@ -12,7 +12,7 @@ const PO_SECTIONS = [
 ];
 // مين بيستلم: المالك والشيف وفريق المطبخ + كريم (إعداد purchase_receivers = أرقام موظفين بفاصلة)
 const PO_DEFAULT_RECEIVERS = "emp_7";
-const PO_DEFAULT_ACCESS = { veg: ["chef", "kitchen"], raw: ["chef", "kitchen"], coffee: ["chef", "kitchen"], plastic: ["emp_4"] };
+const PO_DEFAULT_ACCESS = { veg: ["chef", "kitchen"], raw: ["chef", "kitchen"], coffee: ["chef", "kitchen", "emp_4"], plastic: ["emp_4"] };
 const PO_BRANCHES = [
   { v: "الروضة", ar: "الروضة (المطبخ المركزي)" },
   { v: "الشاطئ", ar: "الشاطئ" },
