@@ -968,6 +968,13 @@ const SupaEngine = (() => {
     if (!res.ok && out.error !== "not_configured") throw new Error(out.error || `tabsense-pull [${res.status}]`);
     return out;
   }
+  // نفس الدالة لأي أداة سحب (تابسنس، فودكس، تكرار، كيتا، تقارير عبداللطيف جميل) — للمالك
+  async function actionsPull(action, workflow, extra) {
+    const res = await fetch(SUPABASE_URL + "/functions/v1/tabsense-pull", { method: "POST", headers: fnHeaders(), body: JSON.stringify({ action, workflow, ...(extra || {}) }) });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error === "not_configured" ? "زر السحب يحتاج مفتاح GitHub بالسيرفر" : (out.error || `pull [${res.status}]`));
+    return out;
+  }
   // 💬 المساعد بالذكاء الاصطناعي (يرجع null إذا ما فيه مفتاح بالسيرفر)
   async function askAssistant(question, lang, context) {
     const res = await fetch(SUPABASE_URL + "/functions/v1/assistant", { method: "POST", headers: fnHeaders(), body: JSON.stringify({ question, lang, context }) });
@@ -1284,6 +1291,7 @@ const SupaEngine = (() => {
     sendGoogleForm,
     askAssistant,
     tabsensePull,
+    actionsPull,
     getLastFormSubmission,
     restoreEntryRows,
     saveDay,
