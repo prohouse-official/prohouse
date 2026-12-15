@@ -4195,3 +4195,5 @@ button:focus:not(:focus-visible), select:focus:not(:focus-visible){ outline:none
 .dr-more > summary { cursor: pointer; font-weight: 800; font-size: 13px; color: var(--gray); padding: 8px 0; min-height: 44px; display: flex; align-items: center; }
 @media (max-width: 380px) { .dr-tile b { font-size: 14px; } }
 .cust-offset { display: block; font-size: 11px; color: var(--gray); font-weight: 700; margin-top: 2px; }
+.alj-pull { margin-top: 10px; }
+.alj-pull-msg { font-size: 13px; font-weight: 800; color: var(--gray); margin-top: 6px; min-height: 18px; }

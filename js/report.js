@@ -1465,6 +1465,33 @@ async function loadAljReports(date) {
   }
 }
 
+// 🔄 سحب تقرير عبداللطيف جميل ليوم معيّن من داخل التطبيق (بدون إرسال إيميل) — بيستنى لحد ما يخلص ويعرض الملفات
+let aljPullTimer = null;
+function aljBindPull(date) {
+  const btn = document.getElementById("aljPullBtn"), msg = document.getElementById("aljPullMsg");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    btn.disabled = true; msg.textContent = "⏳ عم يبدأ السحب…";
+    try {
+      const out = await SupaEngine.actionsPull("start", "alj-reports.yml", { date });
+      msg.textContent = out.started ? "⏳ عم ينسحب التقرير من تابسنس — بياخد ٢-٣ دقايق…" : "⏳ في سحب شغّال هلأ — عم نستنى يخلص…";
+      const t0 = Date.now();
+      clearInterval(aljPullTimer);
+      aljPullTimer = setInterval(async () => {
+        try {
+          const st = await SupaEngine.actionsPull("status", "alj-reports.yml", { date });
+          const run = st.run;
+          if (run && run.status === "completed" && Date.parse(run.updated_at) > t0 - 5000) {
+            clearInterval(aljPullTimer);
+            if (run.conclusion === "success") { msg.textContent = "✅ جاهز"; aljMonthCache.clear(); loadAljReports(date); }
+            else { msg.textContent = "⚠ السحب ما زبط — جرّب كمان شوي"; btn.disabled = false; }
+          } else if (Date.now() - t0 > 8 * 60000) { clearInterval(aljPullTimer); msg.textContent = "⚠ طوّل كثير — حدّث الصفحة بعد شوي"; btn.disabled = false; }
+        } catch (e) { /* نكمل نستنى */ }
+      }, 15000);
+    } catch (e) { msg.textContent = "⚠ " + (e.message || e); btn.disabled = false; }
+  });
+}
+
 function renderAljDay(date, allFiles, summary) {
   const files = (allFiles || []).filter(f => !/\(الأصلي\)/.test(f.name)); // نسخ الأصل المحفوظة ما بتنعرض ولا بتنرسل
   const view = document.getElementById("aljReportView");
@@ -1475,7 +1502,9 @@ function renderAljDay(date, allFiles, summary) {
     return;
   }
   if (!files.length) {
-    view.innerHTML = `<div class="empty-state">ما فيه تقرير ليوم ${escHtml(label)}.<br>التقرير ينسحب كل يوم الساعة ٦:١٥ مساءً.</div>`;
+    view.innerHTML = `<div class="empty-state">ما فيه تقرير ليوم ${escHtml(label)}.<br>التقرير ينسحب كل يوم الساعة ٦:١٥ مساءً.
+      ${Auth.isOwner() ? `<br><button type="button" class="alj-share alj-pull" id="aljPullBtn">🔄 جهّز تقرير هاليوم الحين</button><div class="alj-pull-msg" id="aljPullMsg"></div>` : ""}</div>`;
+    aljBindPull(date);
     return;
   }
   const sorted = files.slice().sort((a, b) => (/\.pdf$/i.test(a.name) ? -1 : 1) - (/\.pdf$/i.test(b.name) ? -1 : 1));
@@ -1486,11 +1515,13 @@ function renderAljDay(date, allFiles, summary) {
     ${Auth.isOwner() ? `<div class="alj-replace"><button type="button" class="alj-share" id="aljReplaceBtn">♻️ استبدال ملف بنسخة معدّلة (المالك)</button><input type="file" id="aljReplaceInp" accept="application/pdf,.pdf,.xlsx" hidden></div>` : ""}
     <button type="button" class="alj-share" id="aljShareBoth">📤 أرسل الملفين (إيميل / واتساب)</button>
     <button type="button" class="alj-share" id="aljMonthZip">📦 حمّل كل تقارير الشهر (ملف واحد zip)</button>
+    ${Auth.isOwner() ? `<button type="button" class="alj-share alj-pull" id="aljPullBtn">🔄 اسحب التقرير من جديد</button><div class="alj-pull-msg" id="aljPullMsg"></div>` : ""}
     ${aljSummaryHtml(summary)}
   </div>`;
   view.querySelectorAll("[data-path]").forEach(b => b.addEventListener("click", () => saveAljFiles([files.find(f => f.path === b.dataset.path)], b)));
   document.getElementById("aljShareBoth").addEventListener("click", (e) => shareAljFiles(sorted, e.currentTarget));
   aljPreload(sorted);
+  aljBindPull(date);
   const zb = document.getElementById("aljMonthZip");
   if (zb) zb.addEventListener("click", () => aljMonthZip(date.slice(0, 7), zb));
   const rb = document.getElementById("aljReplaceBtn"), ri = document.getElementById("aljReplaceInp");
