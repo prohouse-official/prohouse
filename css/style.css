@@ -4175,3 +4175,23 @@ button:focus:not(:focus-visible), select:focus:not(:focus-visible){ outline:none
 .cmp-chip.mid{ background:#FFF1B8; color:#8a6d00; }
 .cmp-chip.bad{ background:#FFD9D6; color:#b3261e; }
 .cmp-chip.na{ background:#eee; color:#999; }
+
+/* تقرير اليوم — ملخص بسيط لكل فرع */
+.dr-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 10px; }
+.dr-tile { background: #F2FAF4; border: 1px solid #CFE8D6; border-radius: 14px; padding: 10px 8px; display: flex; flex-direction: column; gap: 3px; min-width: 0; text-align: center; }
+.dr-tile span { font-size: 12px; font-weight: 800; color: var(--gray); }
+.dr-tile b { font-size: 16px; font-weight: 900; line-height: 1.3; overflow-wrap: anywhere; }
+.dr-tile small { font-size: 11px; font-weight: 700; color: var(--gray); line-height: 1.4; }
+.dr-tile.warn { background: #FFF6E5; border-color: #F3D9A4; }
+.dr-tile.wait { background: #F5F5F2; border-color: var(--line, #e5e2d8); }
+.dr-tile.bad { background: #FDECEC; border-color: #F2C2C2; }
+.dr-tile .cust-diff { font-size: 13px; }
+.dr-simple { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.dr-simple th { font-size: 12px; color: var(--gray); font-weight: 800; padding: 4px; text-align: center; }
+.dr-simple td { padding: 8px 4px; border-top: 1px solid var(--line, #e5e2d8); text-align: center; font-weight: 800; }
+.dr-simple td.dr-cat { text-align: right; }
+.dr-simple-note { font-size: 11px; color: var(--gray); margin-top: 4px; }
+.dr-more { margin-top: 10px; }
+.dr-more > summary { cursor: pointer; font-weight: 800; font-size: 13px; color: var(--gray); padding: 8px 0; min-height: 44px; display: flex; align-items: center; }
+@media (max-width: 380px) { .dr-tile b { font-size: 14px; } }
+.cust-offset { display: block; font-size: 11px; color: var(--gray); font-weight: 700; margin-top: 2px; }
