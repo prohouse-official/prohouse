@@ -62,6 +62,17 @@ function diffPillHtml(diff) {
     : `<span class="cust-diff over">زيادة ${sar(diff)}</span>`;
 }
 
+// الصافي = فرق الكاش + فرق الشبكة: الزيادة بوحدة منهم بتغطي العجز بالثانية (مثلاً زبون دفع كاش وانسجّل شبكة)
+function custodyNet(r) {
+  if (r.cashDiff === null && r.cardDiff === null) return null;
+  return (r.cashDiff || 0) + (r.cardDiff || 0);
+}
+function custodyOffsetNote(r) {
+  const c = r.cashDiff, d = r.cardDiff;
+  if (c === null || d === null || Math.abs(c) < 1 || Math.abs(d) < 1 || Math.sign(c) === Math.sign(d)) return "";
+  return c > 0 ? `زيادة الكاش ${sar(c)} غطّت عجز الشبكة ${sar(Math.abs(d))}` : `زيادة الشبكة ${sar(d)} غطّت عجز الكاش ${sar(Math.abs(c))}`;
+}
+
 async function loadCustody(date, branch) {
   currentCustodyDate = date || currentCustodyDate;
   currentCustodyBranch = branch || Branch.get() || allowedBranchList()[0] || "";
@@ -464,6 +475,9 @@ function custodyOwnerCardHtml(c, payments) {
       <div class="cust-row"><span>مبيعات الشبكة (مدى وغيرها)</span><b>${sar(r.cardSales)}</b></div>
       <div class="cust-row"><span>مكينة الشبكة</span><b>${toNum(c.card_total) === null ? "—" : sar(c.card_total)}</b></div>
       <div class="cust-row main"><span>فرق الشبكة</span>${diffPillHtml(r.cardDiff)}</div>
+      <div class="cust-sep"></div>
+      <div class="cust-row main"><span>الصافي (الكاش + الشبكة)</span>${diffPillHtml(custodyNet(r))}</div>
+      ${custodyOffsetNote(r) ? `<div class="cust-missing">↔️ ${custodyOffsetNote(r)}</div>` : ""}
     </div>`;
 }
 
@@ -519,26 +533,29 @@ async function renderCustodyMonth() {
   const days = Object.keys(byDay).sort().reverse();
   if (!days.length) { el.querySelector(".cust-missing").textContent = "ما فيه مبيعات ولا إغلاقات بهالشهر للحين."; return; }
   const cell = (diff) => diff === null ? '<span class="cust-diff neutral">—</span>' : diffPillHtml(diff);
-  let closedCount = 0, cashTotal = 0, cardTotal = 0;
+  let closedCount = 0, cashTotal = 0, cardTotal = 0, offsetDays = 0;
   const rows = days.map(d => {
     const { pays, closing } = byDay[d];
     const label = new Date(d + "T12:00:00Z").toLocaleDateString(phLocale(), { weekday: "short", day: "numeric", month: "numeric" });
     if (!closing || !closing.closed_at) {
-      return `<tr data-date="${d}"><td>${label}</td><td colspan="2"><span class="cust-diff short">لم تُغلق</span></td></tr>`;
+      return `<tr data-date="${d}"><td>${label}</td><td colspan="3"><span class="cust-diff short">لم تُغلق</span></td></tr>`;
     }
     closedCount++;
     const r = custodyReconciliation({ ...closing, expenses: closing.expenses || [] }, pays);
-    if (pays.length) { cashTotal += r.cashDiff || 0; cardTotal += r.cardDiff || 0; }
-    return `<tr data-date="${d}"><td>${label}</td><td>${pays.length ? cell(r.cashDiff) : '<span class="cust-diff neutral">بدون مبيعات</span>'}</td><td>${pays.length ? cell(r.cardDiff) : "—"}</td></tr>`;
+    if (pays.length) { cashTotal += r.cashDiff || 0; cardTotal += r.cardDiff || 0; if (custodyOffsetNote(r)) offsetDays++; }
+    const off = pays.length && custodyOffsetNote(r);
+    return `<tr data-date="${d}"${off ? ` title="${off}"` : ""}><td>${label}</td><td>${pays.length ? cell(r.cashDiff) : '<span class="cust-diff neutral">بدون مبيعات</span>'}</td><td>${pays.length ? cell(r.cardDiff) : "—"}</td><td>${pays.length ? cell(custodyNet(r)) + (off ? '<small class="cust-offset">↔️ تعادلوا</small>' : "") : "—"}</td></tr>`;
   }).join("");
   el.innerHTML = `
     <div class="cust-owner-title">📅 ملخص الشهر · ${closedCount}/${days.length} يوم مغلق</div>
     <div class="cust-month-sum">
       <span>مجموع فرق الكاش: ${cell(cashTotal)}</span>
       <span>مجموع فرق الشبكة: ${cell(cardTotal)}</span>
+      <span><b>الصافي (الكاش + الشبكة): ${cell(cashTotal + cardTotal)}</b></span>
     </div>
+    ${offsetDays ? `<div class="cust-missing">↔️ ${offsetDays} يوم الزيادة بالكاش أو الشبكة غطّت العجز بالثانية (غالباً زبون دفع بطريقة وانسجّل بالثانية). الحكم على «الصافي».</div>` : ""}
     <table class="cust-month">
-      <thead><tr><th>اليوم</th><th>الكاش</th><th>الشبكة</th></tr></thead>
+      <thead><tr><th>اليوم</th><th>الكاش</th><th>الشبكة</th><th>الصافي</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
     <div class="cust-missing">اضغط على أي يوم لتفتحه.</div>`;
