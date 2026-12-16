@@ -4197,3 +4197,4 @@ button:focus:not(:focus-visible), select:focus:not(:focus-visible){ outline:none
 .cust-offset { display: block; font-size: 11px; color: var(--gray); font-weight: 700; margin-top: 2px; }
 .alj-pull { margin-top: 10px; }
 .alj-pull-msg { font-size: 13px; font-weight: 800; color: var(--gray); margin-top: 6px; min-height: 18px; }
+.dr-simple td.dr-na { color: var(--gray); font-weight: 400; }

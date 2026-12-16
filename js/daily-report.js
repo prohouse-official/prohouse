@@ -247,8 +247,10 @@ function drCustodyTile(c) {
   const ncls = net !== null && net <= -1 ? "bad" : net !== null && net >= 1 ? "warn" : "";
   return `<div class="dr-tile ${ncls}"><span>💵 العهدة (الصافي)</span><b>${drDiffWord(net)}</b><small>كاش: ${drDiffWord(r.cashDiff)}<br>شبكة: ${drDiffWord(r.cardDiff)}${off ? "<br>↔️ الزيادة غطّت العجز" : ""}</small></div>`;
 }
+// الأكل بالوجبات = الأقسام اللي بتنوزن بس (دجاج/لحم/بحري). الساندويتش والسلطات بيتسجّل استلامها مكونات (جرامات أو حبات) فما بتنجمع كوجبات
 function drFoodTile(c) {
-  const sum = (k) => c.sections.reduce((a, s) => a + (s[k] || 0), 0);
+  const ws = c.sections.filter(s => s.weight);
+  const sum = (k) => ws.reduce((a, s) => a + (s[k] || 0), 0);
   if (!c.hasReceiving) return `<div class="dr-tile warn"><span>📦 الأكل</span><b>ما انسجّل استلام</b></div>`;
   return `<div class="dr-tile ${c.hasRemaining ? "" : "warn"}"><span>📦 الأكل</span><b>استلم ${drNum(sum("receivedU"), 0)} وجبة</b><small>${c.hasRemaining ? `ضل ${drNum(sum("remainingU"), 0)} وجبة` : "الجرد آخر اليوم ما انعمل"}</small></div>`;
 }
@@ -265,7 +267,9 @@ function dailyBranchHtml(c, date) {
       <td>${(s.wasted || s.excessU) ? cell(s.wastedU + s.excessU, s.wasted + s.excessU * (s.weight ? MEAL_WEIGHT_G : 1), s.weight) : "0"}</td>
       <td>${drGapHtml(s)}</td>
     </tr>`).join("");
-  const simpleRows = c.sections.map(s => `<tr><td class="dr-cat">${s.icon} ${s.label || s.cat}</td><td>${drNum(s.receivedU, 0)}</td><td>${s.soldUnits > 0 ? drNum(s.soldUnits, 0) : "—"}</td><td>${s.counted ? drNum(s.remainingU, 0) : "—"}</td></tr>`).join("");
+  const simpleRows = c.sections.map(s => s.weight
+    ? `<tr><td class="dr-cat">${s.icon} ${s.label || s.cat}</td><td>${drNum(s.receivedU, 0)}</td><td>${s.soldUnits > 0 ? drNum(s.soldUnits, 0) : "—"}</td><td>${s.counted ? drNum(s.remainingU, 0) : "—"}</td></tr>`
+    : `<tr><td class="dr-cat">${s.icon} ${s.label || s.cat}</td><td class="dr-na" title="الاستلام مكونات مش وجبات">·</td><td>${s.soldUnits > 0 ? drNum(s.soldUnits, 0) : "—"}</td><td class="dr-na">·</td></tr>`).join("");
 
   let cash = `<div class="dr-cash no">💵 العهدة: لم تُغلق</div>`;
   if (closed) {
@@ -281,7 +285,7 @@ function dailyBranchHtml(c, date) {
     <div class="dr-head"><b>🏪 ${c.branch}</b><span>${new Date(date + "T12:00:00Z").toLocaleDateString(phLocale(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</span></div>
     <div class="dr-sum">${drSalesTile(c)}${drCustodyTile(c)}${drFoodTile(c)}</div>
     ${empty ? "" : `<table class="dr-simple"><thead><tr><th></th><th>استلم</th><th>انباع</th><th>ضل</th></tr></thead><tbody>${simpleRows}</tbody></table>
-    <div class="dr-simple-note">بالوجبات (الوجبة ${MEAL_WEIGHT_G} جم)</div>`}
+    <div class="dr-simple-note">الدجاج واللحم والبحري بالوجبات (الوجبة ${MEAL_WEIGHT_G} جم) · الساندويتش والسلطات: المباع بس، لأن استلامها مكونات</div>`}
     <details class="dr-more"><summary>تفاصيل أكثر</summary>
     <div class="dr-checks">${chip(c.hasReceiving, "الاستلام")}${chip(c.hasRemaining, "جرد المتبقي")}${chip(c.hasSales, "مبيعات تابسنس")}${chip(closed, "إغلاق العهدة")}</div>
     ${empty ? `<div class="dr-empty">ما فيه بيانات لهذا اليوم.</div>` : `
