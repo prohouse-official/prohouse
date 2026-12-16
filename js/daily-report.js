@@ -235,7 +235,7 @@ const drDiffWord = (d) => d === null ? "ما تعبّى" : Math.abs(d) < 1 ? "�
 function drSalesTile(c) {
   const r = custodyReconciliation({ ...(c.custody || {}), expenses: (c.custody && c.custody.expenses) || [] }, c.pays);
   const total = r.cashSales + r.cardSales;
-  const meals = c.sections.reduce((a, s) => a + (s.soldUnits || 0), 0);
+  const meals = c.sections.filter(s => s.weight).reduce((a, s) => a + (s.soldUnits || 0), 0);
   if (!c.pays.length && !meals) return `<div class="dr-tile wait"><span>💰 المبيعات</span><b>لسا ما وصلت</b><small>اضغط «اسحب المبيعات الحين»</small></div>`;
   return `<div class="dr-tile"><span>💰 المبيعات</span><b>${c.pays.length ? drSar(total) : "—"}</b><small>${c.pays.length ? `كاش ${drSar(r.cashSales)}<br>شبكة ${drSar(r.cardSales)}` : ""}${meals ? `${c.pays.length ? "<br>" : ""}${drNum(meals, 0)} وجبة` : ""}</small></div>`;
 }
@@ -267,7 +267,8 @@ function dailyBranchHtml(c, date) {
       <td>${(s.wasted || s.excessU) ? cell(s.wastedU + s.excessU, s.wasted + s.excessU * (s.weight ? MEAL_WEIGHT_G : 1), s.weight) : "0"}</td>
       <td>${drGapHtml(s)}</td>
     </tr>`).join("");
-  const simpleRows = c.sections.map(s => s.weight
+  // الساندويتش والسلطات مشالين مبدئياً من الملخص (ما في جرد إلهم) — لسا موجودين تحت «تفاصيل أكثر»
+  const simpleRows = c.sections.filter(s => s.weight).map(s => s.weight
     ? `<tr><td class="dr-cat">${s.icon} ${s.label || s.cat}</td><td>${drNum(s.receivedU, 0)}</td><td>${s.soldUnits > 0 ? drNum(s.soldUnits, 0) : "—"}</td><td>${s.counted ? drNum(s.remainingU, 0) : "—"}</td></tr>`
     : `<tr><td class="dr-cat">${s.icon} ${s.label || s.cat}</td><td class="dr-na" title="الاستلام مكونات مش وجبات">·</td><td>${s.soldUnits > 0 ? drNum(s.soldUnits, 0) : "—"}</td><td class="dr-na">·</td></tr>`).join("");
 
@@ -284,8 +285,8 @@ function dailyBranchHtml(c, date) {
   return `<section class="dr-card">
     <div class="dr-head"><b>🏪 ${c.branch}</b><span>${new Date(date + "T12:00:00Z").toLocaleDateString(phLocale(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</span></div>
     <div class="dr-sum">${drSalesTile(c)}${drCustodyTile(c)}${drFoodTile(c)}</div>
-    ${empty ? "" : `<table class="dr-simple"><thead><tr><th></th><th>استلم</th><th>انباع</th><th>ضل</th></tr></thead><tbody>${simpleRows}</tbody></table>
-    <div class="dr-simple-note">الدجاج واللحم والبحري بالوجبات (الوجبة ${MEAL_WEIGHT_G} جم) · الساندويتش والسلطات: المباع بس، لأن استلامها مكونات</div>`}
+    ${!c.sections.some(s => s.weight) ? "" : `<table class="dr-simple"><thead><tr><th></th><th>استلم</th><th>انباع</th><th>ضل</th></tr></thead><tbody>${simpleRows}</tbody></table>
+    <div class="dr-simple-note">بالوجبات (الوجبة ${MEAL_WEIGHT_G} جم)</div>`}
     <details class="dr-more"><summary>تفاصيل أكثر</summary>
     <div class="dr-checks">${chip(c.hasReceiving, "الاستلام")}${chip(c.hasRemaining, "جرد المتبقي")}${chip(c.hasSales, "مبيعات تابسنس")}${chip(closed, "إغلاق العهدة")}</div>
     ${empty ? `<div class="dr-empty">ما فيه بيانات لهذا اليوم.</div>` : `
