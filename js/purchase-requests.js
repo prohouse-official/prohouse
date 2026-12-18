@@ -260,7 +260,8 @@ function poListHtml() {
   const open = poOpenId != null ? list.find(r => r.id === poOpenId) : null;
   if (open) return poDetailHtml(open);
   if (!list.length) return `<div class="item-card"><div class="cust-hint">${poL("ما في طلبات لسا.", "এখনো কোনো অর্ডার নেই।")}</div></div>`;
-  return `<div class="po-list">${list.map(r => {
+  const nOpen = list.filter(r => r.status === "open").length;
+  return `${nOpen && (Auth.isOwner() || Auth.isReadOnly() || poCanReceive()) ? `<div class="item-card"><button type="button" class="btn gold" id="poAllPdf">📄 PDF كل الطلبات المفتوحة (${nOpen})</button></div>` : ""}<div class="po-list">${list.map(r => {
     const items = Array.isArray(r.items) ? r.items : [];
     const n = items.filter(x => Number(x.need) > 0).length;
     return `<button type="button" class="item-card po-card st-${escHtml(r.status)}" data-poopen="${r.id}">
@@ -365,6 +366,8 @@ function bindPurchaseRequestsView() {
     view.querySelectorAll("[data-poopen]").forEach(b => b.addEventListener("click", () => { poOpenId = Number(b.dataset.poopen); renderPurchaseRequestsView(); window.scrollTo(0, 0); }));
     const back = document.getElementById("poBack");
     if (back) back.addEventListener("click", () => { poOpenId = null; renderPurchaseRequestsView(); });
+    const allPdf = document.getElementById("poAllPdf");
+    if (allPdf) allPdf.addEventListener("click", () => shareOpenPurchaseRequestsPdf(allPdf));
     view.querySelectorAll("[data-popdf]").forEach(b => b.addEventListener("click", () => sharePurchaseRequestPdf(b.dataset.popdf, b)));
     const recBtn = document.getElementById("poReceive");
     if (recBtn) recBtn.addEventListener("click", async () => {
@@ -421,6 +424,8 @@ async function submitPurchaseRequest() {
   if (bad.length) { showToast("⚠ في رقم مش مفهوم عند: " + bad.slice(0, 3).join("، ")); return; }
   const needed = items.filter(x => x.need > 0);
   if (!needed.length) { showToast(poL("⚠ اكتب المطلوب لصنف واحد عالأقل", "⚠ অন্তত একটা জিনিসে «লাগবে» লিখুন")); return; }
+  const haveOnly = items.filter(x => x.custom && !(x.need > 0) && x.have > 0);
+  if (haveOnly.length && !confirm(`في ${haveOnly.length} صنف إضافي مكتوب بخانة «الموجود» بس، بدون «المطلوب» (${haveOnly.slice(0, 3).map(x => x.name).join("، ")}${haveOnly.length > 3 ? "…" : ""}).\nهدول ما رح ينطلبوا. إذا بدك تطلبهم اضغط «إلغاء» واكتب الكمية بخانة «المطلوب».`)) return;
   const noHave = needed.filter(x => x.have == null);
   if (noHave.length && !confirm(`في ${noHave.length} صنف مطلوب بدون الكمية الموجودة (${noHave.slice(0, 3).map(x => x.name).join("، ")}${noHave.length > 3 ? "…" : ""}).\nتبعت الطلب هيك؟`)) return;
   poBusy = true; renderPurchaseRequestsView();
@@ -437,34 +442,69 @@ async function submitPurchaseRequest() {
 }
 
 // ---------- PDF ----------
-function poSheetHtml(r, sup) {
-  const forSupplier = sup && sup.name;
-  const items = forSupplier ? sup.items : (Array.isArray(r.items) ? r.items : []).filter(x => Number(x.need) > 0);
-  return `<div class="po-sheet" dir="rtl" style="width:760px;padding:24px;background:#fff;color:#333;font-family:Tajawal,'Noto Sans Arabic',sans-serif">
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid #bbb;padding-bottom:8px;margin-bottom:10px">
-      <div><div style="font-size:22px;font-weight:700">طلب مشتريات${forSupplier ? " — " + escHtml(sup.name) : ""}</div>
-        <div style="font-size:14px;color:#666">${escHtml(poSecName(r.section))} · ${escHtml(r.branch || "")}</div></div>
-      <div style="font-size:13px;color:#555;text-align:left">رقم ${r.id}<br>${escHtml(poRiyadhTime(r.created_at))}${r.needed_by ? `<br>مطلوب قبل ${escHtml(r.needed_by)}` : ""}${r.priority && r.priority !== "عادي" ? `<br><b>${escHtml(r.priority)}</b>` : ""}</div>
-    </div>
-    <table style="width:100%;border-collapse:collapse;font-size:14px">
-      <thead><tr style="background:#f4f4f4">${["#", "الصنف", ...(forSupplier ? [] : ["المورد", "الموجود"]), "الكمية المطلوبة", "الوحدة", "ملاحظات"].map(h => `<th style="border:1px solid #ccc;padding:5px 6px;text-align:right">${h}</th>`).join("")}</tr></thead>
-      <tbody>${items.map((x, i) => `<tr>
-        <td style="border:1px solid #ccc;padding:5px 6px;text-align:center">${i + 1}</td>
-        <td style="border:1px solid #ccc;padding:5px 6px">${escHtml(x.name)}${x.pack ? `<span style="color:#777"> · ${escHtml(x.pack)}</span>` : ""}</td>
-        ${forSupplier ? "" : `<td style="border:1px solid #ccc;padding:5px 6px">${escHtml(x.supplier || "")}</td><td style="border:1px solid #ccc;padding:5px 6px;text-align:center">${x.have == null ? "—" : escHtml(poFmt(x.have))}</td>`}
-        <td style="border:1px solid #ccc;padding:5px 6px;text-align:center;font-weight:700">${escHtml(poFmt(x.need))}</td>
-        <td style="border:1px solid #ccc;padding:5px 6px;text-align:center">${escHtml(x.unit || "")}</td>
-        <td style="border:1px solid #ccc;padding:5px 6px;color:#555">${escHtml(x.note || "")}</td></tr>`).join("")}</tbody>
-    </table>
-    ${!forSupplier && r.notes ? `<div style="margin-top:10px;font-size:13px">ملاحظات: ${escHtml(r.notes)}</div>` : ""}
-    <div style="margin-top:10px;font-size:12px;color:#888">برو هاوس · طلب ${escHtml(r.employee_name || "")}</div>
+// شكل ورقة الشراء: صفحة A4 لكل مورد (حبر خفيف)، الأعمدة: م، الصنف، المطلوب، الوحدة، الموجود، تم، السعر
+const PO_PDF_ROWS = 28; // أكتر من هيك بالصفحة بينقسم على صفحتين
+function poArNum(s) { return String(s == null ? "" : s).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]); }
+function poPdfDate(r) {
+  const d = r.needed_by ? new Date(r.needed_by + "T12:00:00+03:00") : new Date(r.created_at);
+  try { return new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-arab", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Riyadh" }).format(d).replace("،", ""); }
+  catch (e) { return poArNum(r.needed_by || ""); }
+}
+function poPdfDay(r) { return r.needed_by || new Date(new Date(r.created_at).getTime() + 3 * 3600e3).toISOString().slice(0, 10); }
+// الصفحات: كل مورد بجدول، والموردين الصغار من نفس الطلب بيتجمّعوا بصفحة وحدة؛ المورد الطويل بينقسم
+function poPdfPages(reqs, onlySup) {
+  const pages = [];
+  reqs.forEach(r => {
+    const sec = poSecName(r.section);
+    let cur = null;
+    poSuppliersOf(r).forEach(s => {
+      if (onlySup && s.name !== onlySup) return;
+      for (let i = 0; i < s.items.length; i += PO_PDF_ROWS) {
+        const t = { name: s.name || sec, rows: s.items.slice(i, i + PO_PDF_ROWS), start: i, total: s.items.length, cont: i > 0 };
+        const used = cur ? cur.tables.reduce((a, x) => a + x.rows.length + 3, 0) : 0;
+        if (!cur || used + t.rows.length + 3 > PO_PDF_ROWS + 2) { cur = { r, sec, tables: [] }; pages.push(cur); }
+        cur.tables.push(t);
+      }
+    });
+  });
+  pages.forEach(pg => {
+    const names = [...new Set(pg.tables.map(t => t.name))];
+    pg.title = `${pg.sec}${names.length === 1 && names[0] === pg.sec ? "" : " - " + names.join(" و")}`;
+    pg.count = pg.tables.reduce((a, t) => a + t.rows.length, 0);
+    pg.cont = pg.tables[0].cont;
+  });
+  return pages;
+}
+function poPdfPageHtml(pg, n, of, allCount) {
+  const r = pg.r, td = "border:1px solid #d5e3dc;padding:5px 8px";
+  const th = `${td};background:#e6efea;color:#1f5a45;font-weight:700;font-size:12px`;
+  const c = "text-align:center";
+  const table = (t) => `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px">
+      <thead><tr><th style="${th};width:22px;${c}">م</th><th style="${th};text-align:right">الصنف</th><th style="${th};width:58px;${c}">المطلوب</th><th style="${th};width:58px;${c}">الوحدة</th><th style="${th};width:58px;${c}">الموجود</th><th style="${th};width:26px;${c}">تم</th><th style="${th};width:70px;${c}">السعر</th></tr></thead>
+      <tbody><tr><td colspan="7" style="${td};background:#f1f6f3;font-weight:700;color:#1f5a45;font-size:14px">${escHtml(t.name)}${t.cont ? " (تكملة)" : ""}</td></tr>
+      ${t.rows.map((x, i) => `<tr>
+        <td style="${td};${c};color:#666">${poArNum(t.start + i + 1)}</td>
+        <td style="${td}">${escHtml(poArNum(x.name))}${x.note ? `<div style="font-size:11px;color:#777">${escHtml(poArNum(x.note))}</div>` : ""}</td>
+        <td style="${td};${c};font-weight:700;font-size:14.5px">${poArNum(poFmt(x.need))}</td>
+        <td style="${td};${c}">${escHtml(x.unit || "")}</td>
+        <td style="${td};${c};color:#888">${x.have == null ? "—" : poArNum(poFmt(x.have))}</td>
+        <td style="${td};${c}"><span style="display:inline-block;width:12px;height:12px;border:1.2px solid #9ab;border-radius:2px"></span></td>
+        <td style="${td}"></td></tr>`).join("")}</tbody>
+    </table>`;
+  return `<div dir="rtl" style="width:794px;height:1123px;box-sizing:border-box;padding:48px 36px 40px;position:relative;background:#fff;color:#2b2b2b;font-family:Tajawal,'Noto Sans Arabic',sans-serif">
+    <div style="font-size:26px;font-weight:700;color:#1f5a45;margin-bottom:6px">طلبية المشتريات <span style="color:#9bb;font-weight:400">|</span> برو هاوس</div>
+    <div style="font-size:13px;color:#555;margin-bottom:6px">${escHtml(poPdfDate(r))} | ${escHtml(pg.title)} | ${poArNum(pg.count)} ${pg.count > 10 ? "بندا" : "بنود"}${pg.cont ? " (تكملة)" : ""}</div>
+    <div style="font-size:11.5px;color:#666;margin-bottom:16px">عدد الأصناف ${poArNum(allCount)} | الكميات حسب الطلب المرسل | طلب: ${escHtml(r.employee_name || "")} - ${escHtml(r.branch || "")} | رقم ${poArNum(r.id)}${r.priority && r.priority !== "عادي" ? ` | <b>${escHtml(r.priority)}</b>` : ""}</div>
+    ${pg.tables.map(table).join("")}
+    ${r.notes && !pg.cont ? `<div style="font-size:11.5px;color:#555;margin-bottom:10px">ملاحظات: ${escHtml(r.notes)}</div>` : ""}
+    <div style="font-size:11.5px;color:#555">إجمالي القسم: ........................ &nbsp; المشتري: ........................ &nbsp; المستلم: ........................</div>
+    <div style="position:absolute;bottom:34px;right:36px;left:36px;border-top:1px solid #d5e3dc;padding-top:7px;font-size:11px;color:#666">برو هاوس | ${poArNum(poPdfDay(r))} | صفحة ${poArNum(n)} من ${poArNum(of)}</div>
   </div>`;
 }
-
-async function sharePurchaseRequestPdf(which, btn) {
-  const r = poRequests.find(x => x.id === poOpenId); if (!r) return;
-  const sups = poSuppliersOf(r);
-  const sup = which === "all" ? null : sups[Number(which)];
+async function poBuildPdf(reqs, onlySup, name, btn) {
+  const pages = poPdfPages(reqs, onlySup);
+  if (!pages.length) { showToast("⚠ ما في أصناف مطلوبة"); return; }
+  const allCount = reqs.reduce((a, r) => a + poSuppliersOf(r).filter(s => !onlySup || s.name === onlySup).reduce((b, s) => b + s.items.length, 0), 0);
   const label = btn.textContent; btn.disabled = true; btn.textContent = "⏳ جاري التجهيز…";
   const stage = document.createElement("div");
   stage.style.cssText = "position:fixed;left:-99999px;top:0;background:#fff;";
@@ -472,24 +512,19 @@ async function sharePurchaseRequestPdf(which, btn) {
   try {
     await loadPdfLibs();
     if (!window.html2canvas || !window.jspdf) throw new Error("مكتبة PDF ما تحمّلت — تأكد من النت");
-    stage.innerHTML = poSheetHtml(r, sup);
-    const canvas = await html2canvas(stage.firstElementChild, { scale: 1.6, backgroundColor: "#ffffff", logging: false });
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
-    const m = 10, pw = 210 - 2 * m, ph = 297 - 2 * m;
-    const pxPerMm = canvas.width / pw, pagePx = Math.floor(ph * pxPerMm);
-    for (let y = 0, p = 0; y < canvas.height; y += pagePx, p++) {
-      const h = Math.min(pagePx, canvas.height - y);
-      const c = document.createElement("canvas"); c.width = canvas.width; c.height = h;
-      c.getContext("2d").drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+    for (let p = 0; p < pages.length; p++) {
+      stage.innerHTML = poPdfPageHtml(pages[p], p + 1, pages.length, allCount);
+      const canvas = await html2canvas(stage.firstElementChild, { scale: 2, backgroundColor: "#ffffff", logging: false });
       if (p) pdf.addPage();
-      pdf.addImage(c.toDataURL("image/jpeg", 0.92), "JPEG", m, m, pw, h / pxPerMm);
+      pdf.addImage(canvas.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 210, 297);
     }
     const blob = pdf.output("blob");
-    const name = `طلب_مشتريات_${r.id}_${sup ? sup.name : poSecName(r.section)}.pdf`.replace(/\s+/g, "_");
+    name = name.replace(/\s+/g, "_");
     const file = new File([blob], name, { type: "application/pdf" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: "طلب مشتريات" }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+      try { await navigator.share({ files: [file], title: "طلبية المشتريات" }); return; } catch (e) { if (e && e.name === "AbortError") return; }
     }
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = name;
@@ -499,4 +534,16 @@ async function sharePurchaseRequestPdf(which, btn) {
   } catch (e) {
     showToast("⚠ " + (e.message || e));
   } finally { stage.remove(); btn.disabled = false; btn.textContent = label; }
+}
+function sharePurchaseRequestPdf(which, btn) {
+  const r = poRequests.find(x => x.id === poOpenId); if (!r) return;
+  const sup = which === "all" ? null : poSuppliersOf(r)[Number(which)];
+  return poBuildPdf([r], sup ? sup.name : null, `طلبية_المشتريات_${r.id}_${sup ? sup.name : poSecName(r.section)}.pdf`, btn);
+}
+// كل الطلبات اللي بانتظار الشراء بملف واحد (كل مورد صفحة)
+function shareOpenPurchaseRequestsPdf(btn) {
+  const order = PO_SECTIONS.map(s => s.k);
+  const reqs = poRequests.filter(r => r.status === "open").sort((a, b) => order.indexOf(a.section) - order.indexOf(b.section) || a.id - b.id);
+  if (!reqs.length) { showToast("⚠ ما في طلبات بانتظار الشراء"); return; }
+  return poBuildPdf(reqs, null, `طلبية_المشتريات_${poPdfDay(reqs[0])}.pdf`, btn);
 }
