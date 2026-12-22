@@ -59,6 +59,8 @@
     const m = String(plan || "").match(/\((\d+)\s*بروتين\s*-\s*(\d+)\s*كارب/);
     return m ? { p: +m[1], c: +m[2] } : { p: null, c: null };
   }
+  // أصناف اللحم (ستيك، كاساديا لحم، ستروغونوف...) — لتنبيه الزباين اللي عندهم ملاحظة خاصة باللحم (standing[sid].meat_alert)
+  const MEAT = /ستيك|لحم|ستروغونوف|ستروجانوف|كفتة|بيف/;
   const active = (st, date) => st && (!st.from || st.from <= date) && (!st.to || st.to >= date);
 
   // يرجّع زباين التوصيل المؤكدين لليوم، مع تطبيق الطلبات الثابتة
@@ -87,7 +89,9 @@
         };
       });
       const meta = { day: date, so: s.so || "", captain: s.captain || "", ordering: s.ordering, window: s.window || "", district: s.district || "", city: s.city || "" };
-      return { sid: s.sid, name: s.name, nick: (st && st.nick) || "", plan: s.plan, notes: s.notes || "", items, meta, special: st && st.note ? st.note : "" };
+      // علامة حمراء على كل صنف لحم عند زبون له تنبيه خاص (مثلاً: بدون صوص بالوجبة)
+      if (st && st.meat_alert) items.forEach(it => { if (it.kind === "main" && MEAT.test(it.dish || "")) it.alert = st.meat_alert; });
+      return { sid: s.sid, name: s.name, nick: (st && st.nick) || "", plan: s.plan, notes: s.notes || "", items, meta, special: st && st.note ? st.note : "", flag: items.some(it => it.alert) ? st.meat_alert : "" };
     });
     Object.keys(standing).forEach(sid => {
       const st = standing[sid];
@@ -107,7 +111,8 @@
     if (it.grams) parts.push(`بروتين <b>${it.grams}</b> جم`);
     if (it.carb) parts.push(`${esc(it.carb)}${it.carbG ? ` <b>${it.carbG}</b> جم` : ""}`);
     const tag = it.kind === "snack" ? '<span class="tag">(سناك)</span>' : it.kind === "side" ? '<span class="tag">(جانبي)</span>' : "";
-    return `<div class="it"><span class="bx"></span><div><b class="dn">${esc(it.dish)}</b> ${tag}${parts.length ? `<div class="sp">${parts.join(" + ")}</div>` : ""}</div></div>`;
+    const al = it.alert ? `<div class="redflag">🔴 ${esc(it.alert)}</div>` : "";
+    return `<div class="it${it.alert ? " red" : ""}"><span class="bx"></span><div><b class="dn">${esc(it.dish)}</b> ${tag}${parts.length ? `<div class="sp">${parts.join(" + ")}</div>` : ""}${al}</div></div>`;
   }
   function itemLineBn(it) {
     const parts = [];
@@ -115,7 +120,7 @@
     if (it.carb) parts.push(`${esc(BN_CARB[it.carb] || it.carb)}${it.carbG ? ` <b>${it.carbG}</b> গ্রাম` : ""}`);
     const tag = it.kind === "snack" ? '<span class="tag">(স্ন্যাক্স)</span>' : it.kind === "side" ? '<span class="tag">(সাইড)</span>' : "";
     const carbEn = it.carb ? (EN_CARB[it.carb] || "") : "";
-    return `<div class="it"><span class="bx"></span><div><b class="dn">${esc(BN[it.dish] || it.en || it.dish)}</b> ${tag}<div class="en">${esc(it.en || "")}${carbEn ? " + " + carbEn : ""}</div>${parts.length ? `<div class="sp">${parts.join(" + ")}</div>` : ""}</div></div>`;
+    return `<div class="it${it.alert ? " red" : ""}"><span class="bx"></span><div><b class="dn">${esc(BN[it.dish] || it.en || it.dish)}</b> ${tag}<div class="en">${esc(it.en || "")}${carbEn ? " + " + carbEn : ""}</div>${parts.length ? `<div class="sp">${parts.join(" + ")}</div>` : ""}${it.alert ? `<div class="redflag">🔴 ${esc(it.alert)}</div>` : ""}</div></div>`;
   }
   function planBn(plan) {
     const { p, c } = planNums(plan);
@@ -139,6 +144,7 @@
     const cards = rows.map((r, i) => `
       <div class="card"><div class="hd"><span class="no">${i + 1}</span><div class="nm">${esc(r.name)}${r.nick && bn ? ` (${esc(r.nick)})` : ""}<span class="id">#${esc(r.sid)}${r.days ? ` <small>${r.days.map(d => bn ? DAYS_BN[dayIdx(d)] : DAYS_AR[dayIdx(d)]).join(" + ")}</small>` : ""}</span></div></div>
       <div class="pl">${bn ? planBn(r.plan) : esc(r.plan)}</div>
+      ${r.flag ? `<div class="redbanner">🔴 ${esc(r.flag)}</div>` : ""}
       ${cardItems(r, bn)}
       ${r.notes ? `<div class="nt">${bn ? "নোট" : "ملاحظة"}: ${esc(r.notes)}</div>` : ""}</div>`).join("");
     const count = rows.reduce((a, r) => a + r.items.length, 0);
@@ -226,6 +232,7 @@ h2{font-size:18px;margin:0 0 1px;text-align:center}h3{font-size:15px;margin:10px
 .dn{font-weight:700}.sp{font-size:11.5px;line-height:1.15}.en{font-family:Arial;font-size:9.5px}
 [lang=bn] .it{font-size:11px;line-height:1.12}[lang=bn] .nm{font-size:12.5px}[lang=bn] .sp{font-size:10.5px}[lang=bn] .pl{font-size:9.5px}[lang=bn] .en{font-size:8.5px;line-height:1.1}[lang=bn] .inv td.nm{font-size:12.5px;line-height:1.1}
 .tag{font-size:10px;font-weight:400;white-space:nowrap}
+.redbanner{background:#fff;color:#c00;border:2.5px solid #c00;font-weight:700;font-size:13px;padding:3px 6px;margin:3px 5px;border-radius:4px}.redflag{color:#c00;font-weight:700;font-size:12px;border:2px solid #c00;border-radius:3px;padding:1px 4px;margin-top:2px}.it.red .dn{color:#c00}
 .nt{font-size:12px;padding:4px 7px;border-top:1px solid #999}.bnl{font-size:11px;padding:0 26px 4px}
 table{width:100%;border-collapse:collapse}
 .inv th{font-size:13px;border-bottom:1.5px solid #000;padding:4px}
@@ -268,7 +275,7 @@ table{width:100%;border-collapse:collapse}
     const parts = [];
     if (it.grams) parts.push(`بروتين ${it.grams}`);
     if (it.carb) parts.push(`${esc(it.carb)}${it.carbG ? " " + it.carbG : ""}`);
-    return `<div class="li">• <b>${esc(it.dish)}</b>${parts.length ? ` — ${parts.join(" + ")}` : ""}${it.kind === "snack" ? " (سناك)" : it.kind === "side" ? " (جانبي)" : ""}</div>`;
+    return `<div class="li">• <b>${esc(it.dish)}</b>${parts.length ? ` — ${parts.join(" + ")}` : ""}${it.kind === "snack" ? " (سناك)" : it.kind === "side" ? " (جانبي)" : ""}${it.alert ? `<div class="redflag">🔴 ${esc(it.alert)}</div>` : ""}</div>`;
   }
   function labelsSection(day, rows) {
     return rows.map((r, idx) => {
@@ -315,6 +322,7 @@ table{width:100%;border-collapse:collapse}
         const m = bySid.get(r.sid);
         m.days.push(b.date); m.metas.push(r.meta);
         if (r.notes && !m.notes.includes(r.notes)) m.notes = m.notes ? m.notes + " · " + r.notes : r.notes;
+        if (r.flag && !m.flag) m.flag = r.flag;
         r.items.forEach(it => m.items.push({ ...it, day: b.date }));
       }));
       const all = [...bySid.values()];
