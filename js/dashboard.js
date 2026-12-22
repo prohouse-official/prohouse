@@ -397,7 +397,7 @@ async function renderDashboard() {
       ${dayBar}
       <div class="home-swiper" id="homeSwiper">
         ${chefFirst ? `<div class="home-slide">${kitchenCardHtml(kitchen, kitchenSt)}</div>` : ""}
-        ${statuses.map(s => `<div class="home-slide">${stepsCardHtml(s, true)}</div>`).join("")}
+        ${statuses.map(s => `<div class="home-slide">${stepsCardHtml(s, true)}${typeof homeDaySummaryAllowed === "function" && homeDaySummaryAllowed() ? `<div class="home-daysum" data-daysum="${escHtml(s.branch)}"></div>` : ""}</div>`).join("")}
         ${kitchen && !chefFirst ? `<div class="home-slide">${kitchenCardHtml(kitchen, kitchenSt)}</div>` : ""}
       </div>
       ${statuses.length + (kitchen ? 1 : 0) > 1 ? `<div class="home-dots">${(chefFirst ? [kitchen.name, ...statuses.map(s => s.branch)] : [...statuses.map(s => s.branch), ...(kitchen ? [kitchen.name] : [])]).map((b, i) => `<button type="button" class="home-dot${i ? "" : " active"}" data-slide="${i}" aria-label="${escHtml(b)}"></button>`).join("")}</div>` : ""}
@@ -413,6 +413,7 @@ async function renderDashboard() {
     if ((Auth.isOwner && Auth.isOwner()) || (Auth.isReadOnly && Auth.isReadOnly())) renderMonthAlerts(today);
   }
 
+  if (typeof fillHomeDaySummaries === "function") fillHomeDaySummaries(today);
   renderPurchaseAlertsCard();
   if (typeof renderShiftNotesCard === "function") renderShiftNotesCard();
   if (typeof renderComplianceCard === "function") renderComplianceCard();

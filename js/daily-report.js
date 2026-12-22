@@ -90,7 +90,11 @@ function drComputeSections(items, salesMap, wasteItems, mto = {}, returned = {})
 
 
 async function loadDailyBranch(date, branch) {
-  const [day, sales, waste, custody, pays, salad, attendance, inotes, products] = await Promise.all([
+  // مدير الفرع ما بيشوف مبيعات ولا مدفوعات (صلاحية)، فبياخد من السيرفر نتيجة المطابقة بس (فرق الكاش والشبكة) بعد ما يقفل العهدة
+  const verdictP = (!Auth.canSeeSales() && Auth.role() === "manager")
+    ? SupaEngine.rpc("branch_day_custody", { p_date: date, p_branch: branch }).catch(() => null)
+    : Promise.resolve(null);
+  const [day, sales, waste, custody, pays, salad, attendance, inotes, products, verdict] = await Promise.all([
     SupaEngine.getDay(date, branch).catch(() => null),
     SupaEngine.getSalesByCategory(date, date, branch).catch(() => []),
     SupaEngine.getWasteReport(date, branch).catch(() => null),
@@ -99,7 +103,8 @@ async function loadDailyBranch(date, branch) {
     SupaEngine.getSaladCheck(date, branch).catch(() => null),
     SupaEngine.getAttendance(date, branch).catch(() => []),
     SupaEngine.getItemNotes(date, branch).catch(() => null),
-    SupaEngine.getProductSales(date, date, branch).catch(() => [])
+    SupaEngine.getProductSales(date, date, branch).catch(() => []),
+    verdictP
   ]);
   const salesMap = {};
   (sales || []).forEach(r => { salesMap[r.category] = (salesMap[r.category] || 0) + Number(r.qty || 0); });
@@ -114,7 +119,7 @@ async function loadDailyBranch(date, branch) {
     hasRemaining: items.some(x => x.remaining != null || x.remainingWeight != null || x.remainingSauce != null),
     hasSales: (sales || []).length > 0,
     hasWaste: wasteItems.length > 0,
-    custody, pays: pays || [], salad, attendance: attendance || [], inotes
+    custody, verdict, pays: pays || [], salad, attendance: attendance || [], inotes
   };
 }
 
@@ -233,6 +238,7 @@ const drSar = (n) => `${Math.round(Number(n || 0)).toLocaleString("en-US")} ري
 const drDiffWord = (d) => d === null ? "ما تعبّى" : Math.abs(d) < 1 ? "✅ مطابق" : d < 0 ? `❌ عجز ${drSar(Math.abs(d))}` : `⬆️ زيادة ${drSar(d)}`;
 // ملخص بسيط لكل فرع: المبيعات، العهدة، الأكل (استلم/انباع/ضل) — والتفاصيل الكاملة تحت «تفاصيل أكثر»
 function drSalesTile(c) {
+  if (!Auth.canSeeSales()) return ""; // أرقام المبيعات للمالك والمحاسب بس
   const r = custodyReconciliation({ ...(c.custody || {}), expenses: (c.custody && c.custody.expenses) || [] }, c.pays);
   const total = r.cashSales + r.cardSales;
   const meals = c.sections.filter(s => s.weight).reduce((a, s) => a + (s.soldUnits || 0), 0);
@@ -241,8 +247,9 @@ function drSalesTile(c) {
 }
 function drCustodyTile(c) {
   if (!(c.custody && c.custody.closed_at)) return `<div class="dr-tile warn"><span>💵 العهدة</span><b>ما انقفلت</b><small>الفرع لازم يقفل العهدة</small></div>`;
-  if (!c.pays.length) return `<div class="dr-tile"><span>💵 العهدة</span><b>مقفولة ✅</b><small>بانتظار المبيعات للمطابقة</small></div>`;
-  const r = custodyReconciliation({ ...c.custody, expenses: c.custody.expenses || [] }, c.pays);
+  const v = c.verdict; // مدير الفرع: نتيجة جاهزة من السيرفر بدون أرقام المبيعات
+  if (v ? !v.hasSales : !c.pays.length) return `<div class="dr-tile"><span>💵 العهدة</span><b>مقفولة ✅</b><small>بانتظار المبيعات للمطابقة</small></div>`;
+  const r = v ? { cashDiff: v.cashDiff, cardDiff: v.cardDiff } : custodyReconciliation({ ...c.custody, expenses: c.custody.expenses || [] }, c.pays);
   const net = custodyNet(r), off = custodyOffsetNote(r);
   const ncls = net !== null && net <= -1 ? "bad" : net !== null && net >= 1 ? "warn" : "";
   return `<div class="dr-tile ${ncls}"><span>💵 العهدة (الصافي)</span><b>${drDiffWord(net)}</b><small>كاش: ${drDiffWord(r.cashDiff)}<br>شبكة: ${drDiffWord(r.cardDiff)}${off ? "<br>↔️ الزيادة غطّت العجز" : ""}</small></div>`;
@@ -303,4 +310,23 @@ function dailyBranchHtml(c, date) {
     ${attendanceDailyLine(c)}
     </details>
   </section>`;
+}
+
+
+// ---- ملخص اليوم على الرئيسية لكل فرع (المالك، المحاسب، مدير الفرع لفروعه) ----
+function homeDaySummaryAllowed() {
+  return !!(Auth.isOwner() || Auth.isReadOnly() || Auth.role() === "manager");
+}
+
+async function fillHomeDaySummaries(date) {
+  const els = [...document.querySelectorAll("[data-daysum]")];
+  if (!els.length) return;
+  const word = date === todayStr() ? "اليوم" : "يوم " + date;
+  await Promise.all(els.map(async el => {
+    try {
+      const c = await loadDailyBranch(date, el.dataset.daysum);
+      if (!el.isConnected) return;
+      el.innerHTML = `<div class="home-daysum-title">📅 ملخص ${escHtml(word)}</div><div class="dr-sum">${drSalesTile(c)}${drCustodyTile(c)}${drFoodTile(c)}</div>`;
+    } catch (e) { if (el.isConnected) el.innerHTML = ""; }
+  }));
 }

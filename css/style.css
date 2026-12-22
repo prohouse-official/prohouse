@@ -4198,3 +4198,8 @@ button:focus:not(:focus-visible), select:focus:not(:focus-visible){ outline:none
 .alj-pull { margin-top: 10px; }
 .alj-pull-msg { font-size: 13px; font-weight: 800; color: var(--gray); margin-top: 6px; min-height: 18px; }
 .dr-simple td.dr-na { color: var(--gray); font-weight: 400; }
+
+/* ملخص اليوم على الرئيسية */
+.home-daysum{margin-top:10px}
+.home-daysum:empty{display:none}
+.home-daysum-title{font-weight:700;font-size:.95rem;margin:4px 4px 6px}
