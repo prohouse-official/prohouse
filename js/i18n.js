@@ -33,11 +33,11 @@ if (PhLang !== "ar") {
   document.documentElement.lang = PhLang;
   document.documentElement.dir = "ltr";
   // القاموس بينحمّل بس لما تكون اللغة مش عربي
-  document.write('<script src="js/i18n-dict.js?v=6.5.15"><\/script>');
+  document.write('<script src="js/i18n-dict.js?v=6.5.16"><\/script>');
   // الصومالي: قاموس خاص، والناقص منه بيطلع بالإنجليزي
-  if (PhLang === "so") document.write('<script src="js/i18n-so.js?v=6.5.15"><\/script>');
+  if (PhLang === "so") document.write('<script src="js/i18n-so.js?v=6.5.16"><\/script>');
   if (PhLang === "am") {
-    document.write('<script src="js/i18n-am.js?v=6.5.15"><\/script>');
+    document.write('<script src="js/i18n-am.js?v=6.5.16"><\/script>');
     document.write('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700;800&display=swap">');
   }
   if (PhLang === "bn") document.write('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap">');
@@ -133,3 +133,4 @@ if (PhLang !== "ar") {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
+

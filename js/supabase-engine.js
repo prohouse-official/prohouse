@@ -1134,6 +1134,18 @@ const SupaEngine = (() => {
   async function getPurchases(start, end) {
     return (await queryAll(`purchase_invoices?select=*&invoice_date=gte.${start}&invoice_date=lte.${end}`, "invoice_date,id")) || [];
   }
+  async function getPurchasesBySourceRefs(refs) {
+    const unique = [...new Set(refs || [])], rows = [];
+    for (let offset = 0; offset < unique.length; offset += 40) {
+      const values = unique.slice(offset, offset + 40).map(ref => encodeURIComponent(JSON.stringify(String(ref)))).join(",");
+      rows.push(...await queryAll(`purchase_invoices?select=*&source_ref=in.(${values})`, "invoice_date,id"));
+    }
+    return rows;
+  }
+  // تاريخ الفاتورة قد يختلف عن يوم الدفع؛ تصفية الفترة بعد دمج المصادر.
+  async function getCustodyExpenseSources() {
+    return (await queryAll("custody_closings?select=date,branch,expenses", "date,branch")) || [];
+  }
   // تكلفة المنتجات: الريسبي والأسعار اليدوية (للمالك والمحاسب والشيف بس — RLS)
   async function getCostRecipes() { return (await query("cost_recipes?select=*&order=name")) || []; }
   async function saveCostRecipe(row) {
@@ -1150,6 +1162,19 @@ const SupaEngine = (() => {
       queryAll("inv_movements?select=id,date,location,material_id,kind,qty_base,value,estimated,voided,created_by&voided=eq.false", "date,id")
     ]);
     return { materials: materials || [], moves: moves || [] };
+  }
+  // المستودع الفعلي منفصل عن حركات الفواتير التاريخية. البوابة تتحقق من الجلسة والدور.
+  async function warehouse(body) {
+    const res = await fetch(SUPABASE_URL + "/functions/v1/warehouse", {
+      method: "POST", headers: fnHeaders(), body: JSON.stringify(body)
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(out.message || out.error || `warehouse [${res.status}]`);
+      err.status = res.status; err.code = out.code || "";
+      throw err;
+    }
+    return out;
   }
   async function savePurchase(row) {
     return rpc("purchase_save", { p_row: row });
@@ -1280,7 +1305,10 @@ const SupaEngine = (() => {
     getPayments,
     getCustodyRange,
     getPurchases,
+    getPurchasesBySourceRefs,
+    getCustodyExpenseSources,
     getInventory,
+    warehouse,
     savePurchase,
     getPurchaseSuppliers,
     getSalesRange,
@@ -1323,3 +1351,4 @@ const SupaEngine = (() => {
     getPurchaseRequests
   };
 })();
+

@@ -10,3 +10,7 @@ foodics-sync/downloads/
 apps-script/.clasp.json
 takrar-sync/config.json
 takrar-sync/orders.xlsx
+
+# Generated warehouse test artifacts; never commit private catalog data.
+warehouse-*.png
+supabase/warehouse/*TEST-RESULTS.json

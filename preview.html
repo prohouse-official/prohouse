@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>معاينة محلية للمستودع</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  body { margin: 0; padding: 16px; background: #f4f5ef; font-family: system-ui, sans-serif; }
+  .demo-controls { max-width: 960px; margin: 0 auto 20px; border: 2px dashed #ad8a31; border-radius: 14px; background: #fff8df; padding: 14px; }
+  .demo-controls strong, .demo-controls p { display: block; margin: 0 0 10px; }
+  .demo-controls label { display: inline-flex; gap: 8px; align-items: center; margin: 4px 12px; }
+  .demo-controls select { min-height: 44px; padding: 8px; }
+  #inventoryView { display: block; max-width: 960px; margin: auto; }
+  .cust-owner { background: #fff; border: 1px solid #dfe4d5; border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+</style>
+<div class="demo-controls">
+  <strong>معاينة محلية — أصناف اختبار، بلا بيانات حقيقية أو اتصال بالموقع</strong>
+  <p>اترك خانة فارغة، ثم اكتب صفرًا في أخرى. اعتماد الافتتاح يبقى مقفلاً قبل يناير، وللمحاسب دائمًا. تحذير الكتالوج ظاهر أسفل الجرد.</p>
+  <label>الحساب <select id="demoRole"><option value="owner">المالك</option><option value="accountant">المحاسب</option><option value="chef">الشيف</option></select></label>
+  <label>تاريخ المعاينة <select id="demoDate"><option value="2026-12-27">27 ديسمبر 2026</option><option value="2027-01-01">1 يناير 2027</option></select></label>
+  <label>اللغة <select id="demoLanguage"><option value="ar">العربية</option><option value="en">English</option><option value="bn">বাংলা</option><option value="am">አማርኛ · English</option></select></label>
+</div>
+<main id="inventoryView"></main>
+<script src="tests/warehouse.fixture.js"></script>
+<script>
+  const params = new URLSearchParams(location.search);
+  const PhLang = params.get("lang") || "ar";
+  document.documentElement.lang = PhLang; document.documentElement.dir = PhLang === "ar" ? "rtl" : "ltr";
+  const OriginalDate = Date;
+  let previewDate = "2026-12-27", previewRole = "owner", previewId = 0;
+  window.Date = class extends OriginalDate {
+    constructor(...args) { super(...(args.length ? args : [previewDate + "T09:00:00Z"])); }
+    static now() { return OriginalDate.parse(previewDate + "T09:00:00Z"); }
+  };
+  const Auth = { role: () => previewRole, isOwner: () => previewRole === "owner", isReadOnly: () => previewRole === "accountant", getEmployee: () => ({ id: "preview-" + previewRole }) };
+  const escHtml = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const todayStr = () => previewDate;
+  const purSar = value => Number(value || 0).toFixed(2) + " ر.س";
+  const purPct = () => "";
+  const phConfirm = async message => window.confirm(message);
+  const setActiveTab = () => alert("المعاينة تعرض المخزون فقط. صفحة المشتريات القائمة لا تتغير.");
+  const previewData = structuredClone(WAREHOUSE_FIXTURE), replays = new Map();
+  function balances() {
+    if (previewData.opening.status !== "approved") return [];
+    return previewData.materials.map(m => ({ material_id: m.id, base_unit: m.base_unit,
+      qty_base: Number(previewData.opening.lines.find(l => l.material_id === m.id)?.qty_base || 0) + previewData.receipts
+        .filter(r => r.status === "posted").reduce((sum, r) => sum + r.lines.filter(l => l.material_id === m.id)
+        .reduce((s, l) => s + WarehouseUI.test.convertedQuantity(l, m), 0), 0) }));
+  }
+  const SupaEngine = {
+    getInventory: async () => ({ materials: [], moves: [] }),
+    warehouse: async body => {
+      await new Promise(resolve => setTimeout(resolve, 70));
+      if (body.action === "overview") return structuredClone({ ...previewData, balances: balances(), permissions: {
+        can_read: true, can_write: previewRole === "owner" || previewRole === "chef", can_approve: previewRole === "owner" } });
+      if (previewRole === "accountant") throw new Error("Preview server: read-only account");
+      const key = body.idempotency_key || body.p_row?.idempotency_key;
+      if (replays.has(key)) return structuredClone(replays.get(key));
+      let result;
+      if (body.action === "opening_save") {
+        previewData.opening = { ...previewData.opening, ...structuredClone(body.p_row), revision: previewData.opening.revision + 1, status: "draft" };
+        result = { schema_version: 1, opening: previewData.opening };
+      } else if (body.action === "opening_approve") {
+        if (previewRole !== "owner" || previewDate < "2027-01-01" || previewData.opening.lines.some(l => l.qty_base === null)) throw new Error("Preview server: opening is not ready");
+        previewData.opening.status = "approved"; previewData.opening.revision++;
+        result = { schema_version: 1, opening: previewData.opening };
+      } else if (body.action === "receipt_save") {
+        const receipt = { ...structuredClone(body.p_row), id: body.p_row.id || "preview-receipt-" + ++previewId,
+          status: "draft", revision: (previewData.receipts.find(r => r.id === body.p_row.id)?.revision || 0) + 1 };
+        previewData.receipts = [receipt, ...previewData.receipts.filter(r => r.id !== receipt.id)];
+        result = { schema_version: 1, receipt };
+      } else {
+        const receipt = previewData.receipts.find(r => r.id === body.p_id);
+        if (!receipt) throw new Error("Preview server: receipt not found");
+        if (body.action === "receipt_post") {
+          if (previewData.opening.status !== "approved" || previewDate < "2027-01-01" || !WarehouseUI.test.receiptComplete(receipt)) throw new Error("Preview server: physical receipt is incomplete");
+          if (receipt.invoice_id) {
+            const invoice = previewData.invoices.find(i => i.id === receipt.invoice_id);
+            for (const line of receipt.lines) {
+              const source = invoice?.lines.find(l => l.line_no === line.invoice_line_no), material = previewData.materials.find(m => m.id === line.material_id);
+              if (!source || !material) throw new Error("Preview server: invoice line is required");
+              const factor = source.unit === material.base_unit ? 1 : material.base_unit === "جم" && source.unit === "كجم" ? 1000 : material.base_unit === "مل" && source.unit === "لتر" ? 1000 : null;
+              const cap = source.qty !== null && factor !== null ? source.qty * factor : null;
+              const already = previewData.receipts.filter(r => r.status === "posted" && r.invoice_id === receipt.invoice_id).reduce((sum, r) => sum + r.lines.filter(l => l.invoice_line_no === line.invoice_line_no).reduce((s, l) => s + WarehouseUI.test.convertedQuantity(l, material), 0), 0);
+              const thisBatch = receipt.lines.filter(l => l.invoice_line_no === line.invoice_line_no).reduce((sum, l) => sum + WarehouseUI.test.convertedQuantity(l, material), 0);
+              if (cap !== null && already + thisBatch > cap) throw new Error("Preview server: cumulative partial receipts exceed invoice quantity");
+              line.invoice_qty_base = cap; line.invoice_quantity_unknown = cap === null;
+            }
+          }
+          receipt.status = "posted";
+        } else if (body.action === "receipt_reverse") {
+          if (previewRole !== "owner" || !body.reason) throw new Error("Preview server: owner and reason required");
+          receipt.status = "reversed";
+        } else throw new Error("Preview server: unknown action");
+        receipt.revision++; result = { schema_version: 1, receipt };
+      }
+      replays.set(key, structuredClone(result)); return structuredClone(result);
+    }
+  };
+</script>
+<script src="js/inventory.js"></script>
+<script src="js/warehouse.js"></script>
+<script>
+  document.getElementById("demoRole").addEventListener("change", event => { previewRole = event.target.value; loadInventory(); });
+  document.getElementById("demoDate").addEventListener("change", event => { previewDate = event.target.value; WarehouseUI.test.state.asOf = previewDate; loadInventory(); });
+  document.getElementById("demoLanguage").value = PhLang;
+  document.getElementById("demoLanguage").addEventListener("change", event => { const next = new URL(location.href); next.searchParams.set("lang", event.target.value); location.href = next; });
+  invScreen = "opening"; loadInventory();
+</script>
+</html>

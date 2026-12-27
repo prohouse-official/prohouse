@@ -9,6 +9,7 @@ let invQuery = "";
 let invOpenId = "";
 let invData = null; // {materials, moves}
 let invLoadSeq = 0;
+let invScreen = "stock";
 
 const INV_CATS = ["بروتين", "نشويات", "ألبان", "زيوت وصوصات", "خضار وفواكه", "مخبوزات", "معلبات", "حلويات ومخبوزات", "بهارات", "مشروبات", "تغليف", "منظفات وأدوات", "أخرى", "غير مفصّل"];
 const INV_CAT_ICON = { "بروتين": "🥩", "نشويات": "🍚", "ألبان": "🧀", "زيوت وصوصات": "🫒", "خضار وفواكه": "🥬", "مخبوزات": "🍞", "معلبات": "🥫", "حلويات ومخبوزات": "🍫", "بهارات": "🧂", "مشروبات": "☕", "تغليف": "📦", "منظفات وأدوات": "🧽", "أخرى": "🗂", "غير مفصّل": "❔" };
@@ -45,6 +46,7 @@ function invUnitPrice(value, q, unit) {
 }
 
 async function loadInventory() {
+  if (typeof WarehouseUI !== "undefined" && invScreen !== "purchases") return WarehouseUI.load();
   const view = document.getElementById("inventoryView");
   if (!view) return;
   if (!invStart) ({ start: invStart, end: invEnd } = invRange(invPreset));
@@ -93,6 +95,7 @@ function renderInventoryView() {
   const unmapped = s.mats.find(m => m.id === "unmapped");
 
   view.innerHTML = `
+    ${typeof WarehouseUI !== "undefined" ? WarehouseUI.navigation() : ""}
     <div class="cust-owner inv-head">
       <div class="cust-owner-title">📦 المخزون — المواد الخام</div>
       <div class="pur-chips">
@@ -120,6 +123,8 @@ function renderInventoryView() {
     }).join("") || '<div class="empty-state">ما فيه مشتريات بهالفترة</div>'}
     ${unmapped ? `<div class="inv-note warn">⚠ ${unmapped.lines} سطر من فواتير جديدة بانتظار الربط بمادة (${purSar(unmapped.value)}) — بنربطها أول بأول.</div>` : ""}
   `;
+
+  if (typeof WarehouseUI !== "undefined") WarehouseUI.bindNavigation(view);
 
   view.querySelectorAll("[data-inv-preset]").forEach(b => b.addEventListener("click", () => {
     invPreset = b.dataset.invPreset; ({ start: invStart, end: invEnd } = invRange(invPreset)); renderInventoryView();
@@ -152,3 +157,4 @@ function invRowHtml(m, total) {
         <span>${v.qty_base === null || v.qty_base === undefined ? "—" : invQty(v.qty_base, m.base_unit)}${v.estimated ? " ≈" : ""}</span><b>${purSar(v.value)}</b></div>`).join("")}
     </div>` : ""}`;
 }
+

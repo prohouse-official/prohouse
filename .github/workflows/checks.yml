@@ -1,5 +1,4 @@
-# فحص تلقائي لكل تعديل قبل ما يوصل للموظفين: صياغة الملفات، دوال التاريخ، ورقم النسخة،
-# وبعدين يفتح التطبيق بوضع التجربة ويمر على كل الشاشات. ما فيه أسرار ولا بيانات حقيقية.
+# اختبارات محلية ببيانات وهمية؛ لا اتصال ببيانات الإنتاج.
 name: checks
 
 on:
@@ -20,7 +19,10 @@ jobs:
         with:
           node-version: 20
       - name: Unit tests
-        run: node tests/unit.js
+        run: |
+          node tests/unit.js
+          node tests/warehouse.test.js
+          node tests/purchase-source-period.test.js
       - name: Install browser
         run: npm install --no-save playwright@1.47.2 && npx playwright install --with-deps chromium
       - name: Smoke test (demo mode)
@@ -28,3 +30,17 @@ jobs:
           python3 -m http.server 8765 >/dev/null 2>&1 &
           sleep 2
           node tests/smoke.js
+      - name: Warehouse browser checks (synthetic data)
+        run: node tests/warehouse.browser.js
+  warehouse-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install isolated SQL test dependency
+        run: npm install --prefix supabase/warehouse --ignore-scripts
+      - name: Warehouse SQL and gateway checks (synthetic data)
+        run: npm test --prefix supabase/warehouse
