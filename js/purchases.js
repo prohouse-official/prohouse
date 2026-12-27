@@ -170,6 +170,42 @@ function custodyExpenseToInvoice(closing, exp) {
   };
 }
 
+// عرض الفواتير حسب تاريخ الفاتورة؛ عرض العهدة يظل حسب يوم خروج النقد.
+const purchaseInvoiceInPeriod = (inv, start, end) => {
+  const date = String(inv.invoice_date || "");
+  return date >= start && date <= end;
+};
+
+function custodyPurchaseInvoices(closings) {
+  return (closings || []).filter(c => !String(c.date || "").startsWith("old-"))
+    .flatMap(c => (c.expenses || [])
+    .filter(exp => Number(exp.amount) > 0).map(exp => custodyExpenseToInvoice(c, exp)));
+}
+
+function mergePurchaseInvoiceSources(saved, virtual, start, end) {
+  const byId = new Map((saved || []).map(inv => [inv.id, inv]));
+  const canonical = [...byId.values()];
+  // المحفوظ أولى، حتى لو صُحّح تاريخه لفترة ثانية أو رُجّع للمراجعة.
+  const refs = new Set(canonical.filter(inv => inv.source_ref).map(inv => inv.source_ref));
+  return [...canonical, ...(virtual || []).filter(inv => !refs.has(inv.source_ref))]
+    .filter(inv => purchaseInvoiceInPeriod(inv, start, end))
+    .sort((a, b) => String(b.invoice_date).localeCompare(String(a.invoice_date)) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+}
+
+// مشترك بين شاشة المشتريات وتقرير المحاسب؛ لا يحفظ أو يغيّر أي سجل.
+async function getPurchaseInvoicesForPeriod(start, end) {
+  const [saved, closings] = await Promise.all([
+    SupaEngine.getPurchases(start, end), SupaEngine.getCustodyExpenseSources()
+  ]);
+  const virtual = custodyPurchaseInvoices(closings);
+  const knownRefs = new Set((saved || []).filter(inv => inv.source_ref).map(inv => inv.source_ref));
+  const refs = virtual.filter(inv => purchaseInvoiceInPeriod(inv, start, end) && !knownRefs.has(inv.source_ref))
+    .map(inv => inv.source_ref);
+  // ابحث بالمرجع بلا قيد تاريخ: نسخته المحفوظة قد تكون بفترة مختلفة.
+  const canonical = await SupaEngine.getPurchasesBySourceRefs(refs);
+  return mergePurchaseInvoiceSources([...(saved || []), ...canonical], virtual, start, end);
+}
+
 function purMonthRange(month) {
   const [y, m] = month.split("-").map(Number);
   return { start: month + "-01", end: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) };
@@ -182,10 +218,10 @@ async function loadPurchases() {
   const seq = ++purLoadSeq;
   view.innerHTML = '<div class="loader">جاري التحميل…</div>';
   const start = purStart, end = purEnd;
-  let rows, closings;
+  let rows;
   try {
     let sups, sales;
-    [rows, closings, sups, sales] = await Promise.all([SupaEngine.getPurchases(start, end), SupaEngine.getCustodyExpensesRange(start, end),
+    [rows, sups, sales] = await Promise.all([getPurchaseInvoicesForPeriod(start, end),
       SupaEngine.getPurchaseSuppliers().catch(() => purSuppliers), SupaEngine.getSalesRange(start, end).catch(() => [])]);
     purSuppliers = sups || [];
     purSales = sales || [];
@@ -195,14 +231,7 @@ async function loadPurchases() {
     return;
   }
   if (seq !== purLoadSeq) return;
-  const refs = new Set(rows.filter(r => r.source_ref).map(r => r.source_ref));
-  const virtual = [];
-  closings.forEach(c => (c.expenses || []).forEach(exp => {
-    if (!(Number(exp.amount) > 0)) return;
-    const inv = custodyExpenseToInvoice(c, exp);
-    if (!refs.has(inv.source_ref)) virtual.push(inv);
-  }));
-  purInvoices = [...rows, ...virtual].sort((a, b) => String(b.invoice_date).localeCompare(String(a.invoice_date)) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
+  purInvoices = rows;
   if (purOpenId && !purInvoices.some(i => i.id === purOpenId)) { purOpenId = ""; purDraft = null; }
   renderPurchasesView();
 }
@@ -892,3 +921,4 @@ async function sharePurSummaryPdf(btn) {
     btn.disabled = false; btn.textContent = label;
   }
 }
+

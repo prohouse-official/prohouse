@@ -64,7 +64,7 @@ async function loadAcctReport() {
   view.innerHTML = '<div class="loader">جاري تجهيز تقرير المحاسب…</div>';
   try {
     const [invoices, sups, sales] = await Promise.all([
-      SupaEngine.getPurchases(acctStart, acctEnd),
+      getPurchaseInvoicesForPeriod(acctStart, acctEnd),
       SupaEngine.getPurchaseSuppliers().catch(() => []),
       // فشل جلب المبيعات ما يطلع تقرير مبيعات فاضي بصمت — نعلّمه ونبيّن تحذير
       SupaEngine.getSalesRange(acctStart, acctEnd).catch(() => null)
@@ -389,3 +389,4 @@ async function shareAcctPdf() {
     showToast("⚠ " + (e.message || e));
   } finally { btn.disabled = false; btn.textContent = label; }
 }
+
