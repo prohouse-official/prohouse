@@ -2,6 +2,6 @@
   "name": "prohouse-warehouse-backend-review",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node tests/run-pglite.mjs && node tests/gateway.test.mjs" },
+  "scripts": { "test": "node tests/run-pglite.mjs && node tests/gateway.test.mjs && node tests/purchase-sync.test.mjs" },
   "devDependencies": { "@electric-sql/pglite": "0.6.4" }
 }

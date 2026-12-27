@@ -238,6 +238,12 @@ async function loadPurchases() {
 
 function purCanReview() { return Auth.isOwner() || Auth.isReadOnly(); }
 
+// مراكز مستوردة لا تمثل فرعاً واحداً؛ إبقاء الاختيار يمنع نسبتها تلقائياً للروضة.
+function purBranchOptions(current = "") {
+  return [...new Set(branchList().concat(PUR_DIRECT, "مشترك بين الفروع", "غير محدد",
+    purInvoices.map(i => i.branch), current).map(b => String(b || "").trim()).filter(Boolean))];
+}
+
 function purVisible() {
   return purInvoices.filter(i => (!purBranch || i.branch === purBranch) && (purStatusFilter === "all" || i.status === purStatusFilter));
 }
@@ -254,7 +260,7 @@ function renderPurchasesView() {
   const maxCat = Math.max(1, ...cats.map(c => Math.abs(c[1])));
   const sups = Object.entries(s.bySupplier).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const list = purVisible();
-  const branches = branchList().concat(PUR_DIRECT);
+  const branches = purBranchOptions(purBranch);
 
   view.innerHTML = `
     <div class="cust-card">
@@ -379,7 +385,7 @@ function purDetailHtml() {
         <label class="pur-field"><span>المورد</span>
           <input type="text" list="purSupplierList" data-f="supplier" value="${escHtml(d.supplier || "")}" ${dis}></label>
         <label class="pur-field"><span>الفرع</span>
-          <select data-f="branch" ${dis}>${branchList().concat(PUR_DIRECT).map(b => `<option ${b === d.branch ? "selected" : ""}>${escHtml(b)}</option>`).join("")}</select></label>
+          <select data-f="branch" ${dis}>${purBranchOptions(d.branch).map(b => `<option value="${escHtml(b)}" ${b === (d.branch || "غير محدد") ? "selected" : ""}>${escHtml(b)}</option>`).join("")}</select></label>
         ${field("discount", "الخصم (قبل الضريبة)", "number")}
         <label class="pur-field"><span>الخصم على</span>
           <select data-f="discount_line" ${dis}>
