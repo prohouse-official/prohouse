@@ -54,4 +54,4 @@ begin
     if st is null then ins := ins + 1; else upd := upd + 1; end if;
   end loop;
   return jsonb_build_object('inserted', ins, 'updated', upd, 'skipped_reviewed', skip);
-end $function$
+end $function$;
