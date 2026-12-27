@@ -56,7 +56,70 @@ try {
   assert.equal(zero.paid, 0);
   assert.equal(zero.remaining, 23);
   assert.equal((await db.query('select count(*)::int n from public.purchase_invoices')).rows[0].n, rows.length);
-  console.log(`✓ purchase sync: ${mapping.length} mappings, replay, review guard and unknown/zero payment verified in PostgreSQL`);
+  // Amounts in return payloads have two supported conventions. Select one sign for
+  // the complete line array; normalizing each line with abs() loses offsets.
+  const base = { date: '2027-01-03', supplier: 'Synthetic supplier', cost_center: 'غير محدد',
+    subtotal: 20, vat: 3, total: 23, paid: null, remaining: null };
+  const put = async (suffix, changes) => {
+    const row = { ...base, ref: `PUR-SIGNED-${suffix}`, ...changes };
+    await sync([row]);
+    return (await db.query('select * from public.purchase_invoices where source_ref=$1', [row.ref])).rows[0];
+  };
+  const offset = { name: 'Synthetic adjustment', qty: null, unit_price: null, total: -0.3 };
+  const purchaseLines = [{ name: 'Synthetic item', qty: 2, unit_price: 11.65, total: 23.3 }, offset];
+  const purchase = await put('INVOICE', { lines: purchaseLines });
+  assert.deepEqual(purchase.lines.map(l => l.total), [23.3, -0.3], 'invoice discount remains negative');
+  assert.equal(purchase.lines.reduce((n, l) => n + l.total, 0), 23, 'discounted line sum equals header');
+  assert.equal(purchase.lines[0].qty, 2);
+  assert.equal(purchase.lines[0].unit_price, 11.65);
+  assert.ok(!('qty' in purchase.lines[1]) && !('unit_price' in purchase.lines[1]), 'nonphysical unknowns stay absent');
+  const mixedInvoice = await put('MIXED-INVOICE', { total: 95, lines: [
+    { name: 'Synthetic supply', qty: 1, total: 100 },
+    { name: 'Synthetic credit', qty: -1, unit_price: 5, total: -5 }
+  ] });
+  assert.deepEqual(mixedInvoice.lines.map(l => l.total), [100, -5]);
+  assert.equal(mixedInvoice.lines[1].qty, -1, 'positive invoice retains source quantity signs');
+  const economicLines = [{ name: 'Synthetic item', qty: -2, unit_price: -11.65, total: -23.3 },
+    { ...offset, total: 0.3 }];
+  const economic = await put('RETURN-ECONOMIC', { subtotal: -20, vat: -3, total: -23, lines: economicLines });
+  const relative = await put('RETURN-RELATIVE', { subtotal: -20, vat: -3, total: -23, lines: purchaseLines });
+  assert.equal(economic.kind, 'return');
+  assert.equal(economic.total, '23');
+  assert.equal(economic.subtotal, '20');
+  assert.equal(economic.vat, '3');
+  assert.deepEqual(economic.lines.map(l => l.total), [23.3, -0.3], 'economic return reverses the whole array');
+  assert.deepEqual(relative.lines.map(l => l.total), [23.3, -0.3], 'relative return keeps its offsets');
+  assert.deepEqual(economic.lines, relative.lines, 'both input conventions give identical relative lines');
+  assert.equal(economic.lines[0].qty, 2);
+  assert.equal(economic.lines[0].unit_price, 11.65);
+  const originalReturn = await put('RETURN-ORIGINAL', { total: -23, lines: [
+    { name: 'Synthetic returned item', qty: 2, unit_price: 11.5, total: 23 }
+  ] });
+  assert.equal(originalReturn.lines[0].total, 23, 'already positive original return is not flipped');
+  const emptyQuantity = await put('ZERO-NULL', { total: -1, lines: [
+    { name: 'Synthetic zero quantity', qty: 0, unit_price: 0, total: -1 },
+    { name: 'Synthetic missing quantity', qty: null, unit_price: null, total: 0 }
+  ] });
+  assert.equal(emptyQuantity.lines[0].qty, 0);
+  assert.equal(emptyQuantity.lines[0].unit_price, 0);
+  assert.ok(!('qty' in emptyQuantity.lines[1]) && !('unit_price' in emptyQuantity.lines[1]));
+  const zeroSum = await put('RETURN-ZERO-SUM', { total: -1, lines: [
+    { name: 'Synthetic charge', qty: 1, total: 1 }, { name: 'Synthetic offset', qty: null, total: -1 }
+  ] });
+  assert.deepEqual(zeroSum.lines.map(l => l.total), [1, -1], 'zero sum leaves direction unchanged; caller validates footer');
+  assert.deepEqual(await sync([{ ...base, ref: 'PUR-SIGNED-RETURN-ECONOMIC', total: -23,
+    subtotal: -20, vat: -3, lines: purchaseLines }]), { inserted: 0, updated: 1, skipped_reviewed: 0 });
+  const replay = (await db.query("select * from public.purchase_invoices where source_ref='PUR-SIGNED-RETURN-ECONOMIC'")).rows[0];
+  assert.deepEqual(replay.lines, economic.lines, 'replay from the other convention is stable');
+  assert.equal(replay.branch, 'غير محدد');
+  assert.ok(!('paid' in replay.extra) && !('remaining' in replay.extra));
+  await db.exec("update public.purchase_invoices set status='rejected',reviewed_by='Synthetic reviewer' where source_ref='PUR-SIGNED-RETURN-ECONOMIC'");
+  assert.deepEqual(await sync([{ ...base, ref: 'PUR-SIGNED-RETURN-ECONOMIC', total: -99,
+    lines: [{ name: 'Changed', qty: -1, total: 'not numeric' }] }]), { inserted: 0, updated: 0, skipped_reviewed: 1 });
+  const protectedReplay = (await db.query("select * from public.purchase_invoices where source_ref='PUR-SIGNED-RETURN-ECONOMIC'")).rows[0];
+  assert.equal(protectedReplay.total, '23');
+  assert.deepEqual(protectedReplay.lines, economic.lines, 'reviewed financial lines remain unchanged');
+  console.log(`✓ purchase sync: ${mapping.length} mappings, signed discounts, both return conventions, mixed offsets, replay, review guard and null/zero quantities/payments verified in PostgreSQL`);
 } finally {
   await db.close();
 }
