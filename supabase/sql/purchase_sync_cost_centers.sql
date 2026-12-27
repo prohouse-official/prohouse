@@ -1,4 +1,4 @@
--- Preserve imported unknown and shared cost centers during insert and replay.
+-- Preserve source cost centers, signed invoice discounts and both return input conventions.
 -- CREATE OR REPLACE keeps the existing signature, grants and review/payment rules.
 CREATE OR REPLACE FUNCTION public.pur_sync_rows(p jsonb)
  RETURNS jsonb
@@ -6,7 +6,7 @@ CREATE OR REPLACE FUNCTION public.pur_sync_rows(p jsonb)
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-declare r jsonb; v_sup text; v_id text; ins int := 0; upd int := 0; skip int := 0; st text; rv text;
+declare r jsonb; v_sup text; v_id text; ins int := 0; upd int := 0; skip int := 0; st text; rv text; line_sign numeric;
 begin
   for r in select * from jsonb_array_elements(coalesce(p, '[]'::jsonb)) loop
     if coalesce(r->>'ref','') !~ '^PUR-' then continue; end if;
@@ -16,6 +16,11 @@ begin
       where s.name = trim(r->>'supplier') or trim(r->>'supplier') = any(s.aliases) limit 1;
     select status, reviewed_by into st, rv from purchase_invoices where id = v_id;
     if st is not null and (st <> 'pending' or coalesce(rv,'') <> '') then skip := skip + 1; continue; end if;
+    -- Sheets returns use economic negatives; older callers already send relative lines.
+    -- Choose one direction for the whole array so offset lines keep their relationship.
+    line_sign := case when coalesce(nullif(r->>'total','')::numeric, 0) < 0
+      and coalesce((select sum(nullif(l->>'total','')::numeric) from jsonb_array_elements(r->'lines') l), 0) < 0
+      then -1 else 1 end;
     insert into purchase_invoices as t (id, source, source_ref, kind, invoice_date, invoice_no, supplier, branch, subtotal, vat, total, lines, status, created_by, extra, updated_at)
     values (v_id, 'google_form', r->>'ref',
       case when coalesce(nullif(r->>'total','')::numeric, 0) < 0 then 'return' else 'invoice' end,
@@ -34,9 +39,12 @@ begin
         else 'غير محدد' end,
       abs(nullif(r->>'subtotal','')::numeric), abs(nullif(r->>'vat','')::numeric), abs(nullif(r->>'total','')::numeric),
       coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-          'name', nullif(l->>'name',''), 'qty', nullif(l->>'qty','')::numeric,
+          'name', nullif(l->>'name',''), 'qty', case when coalesce(nullif(r->>'total','')::numeric, 0) < 0
+            then abs(nullif(l->>'qty','')::numeric) else nullif(l->>'qty','')::numeric end,
           'unit', nullif(case when l->>'unit' in ('غير محدد','الوحدة غير مذكورة') then '' else l->>'unit' end, ''),
-          'unit_price', nullif(l->>'unit_price','')::numeric, 'total', abs(nullif(l->>'total','')::numeric),
+          'unit_price', case when coalesce(nullif(r->>'total','')::numeric, 0) < 0
+            then abs(nullif(l->>'unit_price','')::numeric) else nullif(l->>'unit_price','')::numeric end,
+          'total', line_sign * nullif(l->>'total','')::numeric,
           'category', public.pur_map_category(l->>'name', l->>'category'), 'form_category', nullif(l->>'category','')))
         order by o) from jsonb_array_elements(r->'lines') with ordinality x(l, o)), '[]'::jsonb),
       'pending', case when r->>'uploader' = 'غير محدد' then '' else coalesce(r->>'uploader','') end,
