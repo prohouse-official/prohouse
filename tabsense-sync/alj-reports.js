@@ -130,6 +130,12 @@ async function downloadSummaryPdf(page, iso, dir) {
   await setDate(page, iso);
   await dismissTour(page);
   const out = path.join(dir, `summary-${iso}.pdf`);
+  // تشخيص: إذا زر التحميل ما ظهر، نطبع وين صارت الصفحة (تسجيل دخول؟ صفحة خطأ؟ تغيّر بالموقع؟) بدون بيانات حساسة
+  const hasBtn = await page.waitForSelector("#downloadPdfDaily", { timeout: 20000 }).then(() => true).catch(() => false);
+  if (!hasBtn) {
+    const info = await page.evaluate(() => ({ url: location.pathname, title: document.title, text: (document.body.innerText || "").replace(/\s+/g, " ").slice(0, 300), buttons: [...document.querySelectorAll("button, a.btn")].map(b => (b.id || b.innerText || "").trim().slice(0, 30)).filter(Boolean).slice(0, 25) })).catch(() => ({}));
+    console.log("ALJ_NOBTN", mask(JSON.stringify(info)).slice(0, 900));
+  }
   const name = await exportViaHistory(page, async () => { await dismissTour(page); await page.click("#downloadPdfDaily", { force: true }); }, /ملخص|summary/i, out);
   // تابسنس يحفظ اختيار الفروع ويطبقه على صفحة الطلبات — نرجّعه فاضي (= الكل) بعد التصدير
   await page.goto(SUMMARY_URL, { waitUntil: "networkidle" }).catch(() => {});

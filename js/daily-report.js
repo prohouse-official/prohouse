@@ -240,10 +240,12 @@ const drDiffWord = (d) => d === null ? "ما تعبّى" : Math.abs(d) < 1 ? "�
 function drSalesTile(c) {
   if (!Auth.canSeeSales()) return ""; // أرقام المبيعات للمالك والمحاسب بس
   const r = custodyReconciliation({ ...(c.custody || {}), expenses: (c.custody && c.custody.expenses) || [] }, c.pays);
-  const total = r.cashSales + r.cardSales;
+  // الإجمالي = كل القنوات (كاش + شبكة + تطبيقات التوصيل). قبل كان كاش وشبكة بس، فمبيعات كيتا وهنقر ستيشن ما كانت تبين
+  const total = c.pays.reduce((a, p) => a + Number(p.amount || 0), 0);
+  const delivery = Math.max(0, total - r.cashSales - r.cardSales);
   const meals = c.sections.filter(s => s.weight).reduce((a, s) => a + (s.soldUnits || 0), 0);
   if (!c.pays.length && !meals) return `<div class="dr-tile wait"><span>💰 المبيعات</span><b>لسا ما وصلت</b><small>اضغط «اسحب المبيعات الحين»</small></div>`;
-  return `<div class="dr-tile"><span>💰 المبيعات</span><b>${c.pays.length ? drSar(total) : "—"}</b><small>${c.pays.length ? `كاش ${drSar(r.cashSales)}<br>شبكة ${drSar(r.cardSales)}` : ""}${meals ? `${c.pays.length ? "<br>" : ""}${drNum(meals, 0)} وجبة` : ""}</small></div>`;
+  return `<div class="dr-tile"><span>💰 المبيعات</span><b>${c.pays.length ? drSar(total) : "—"}</b><small>${c.pays.length ? `كاش ${drSar(r.cashSales)}<br>شبكة ${drSar(r.cardSales)}${delivery >= 1 ? `<br>توصيل ${drSar(delivery)}` : ""}` : ""}${meals ? `${c.pays.length ? "<br>" : ""}${drNum(meals, 0)} وجبة` : ""}</small></div>`;
 }
 function drCustodyTile(c) {
   if (!(c.custody && c.custody.closed_at)) return `<div class="dr-tile warn"><span>💵 العهدة</span><b>ما انقفلت</b><small>الفرع لازم يقفل العهدة</small></div>`;
