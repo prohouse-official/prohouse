@@ -57,7 +57,8 @@ async function markProductionPrinted(date) {
 
 let prodDatePicked = false; // اختار يوم بإيده؟ وإلا منمشي مع الساعة (التطبيق ممكن يضل مفتوح ليوم تاني)
 async function loadProductionView() {
-  const view = document.getElementById("productionView");
+  KitchenDay.mount();
+  const view = document.getElementById("kd-orders");
   if (!view) return;
   if (!prodDatePicked) prodDate = prodDefaultDate();
   const seq = ++prodLoadSeq;
@@ -104,7 +105,7 @@ function prodItemTotalsHtml(l, valOf) {
 }
 
 function renderProductionView() {
-  const view = document.getElementById("productionView");
+  const view = document.getElementById("kd-orders");
   const items = (prodSaved && prodSaved.items) || {};
   const ro = Auth.isReadOnly();
   const done = prodLines.filter(l => prodLineDone(items, l)).length;

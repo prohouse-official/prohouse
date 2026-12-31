@@ -11,7 +11,7 @@ const WarehouseUI = (() => {
     unavailable: ["تعذر تحميل سجل المستودع", "Warehouse register could not be loaded", "গুদাম নিবন্ধন লোড করা যায়নি"],
     retry: ["إعادة المحاولة", "Retry", "আবার চেষ্টা করুন"],
     asOf: ["حتى تاريخ", "As of", "এই তারিখ পর্যন্ত"],
-    scope: ["الكميات = الجرد الافتتاحي + الاستلام المعتمد. الصرف والتحويلات غير مربوطين بعد، لذلك لا تمثل الموجود الفعلي الآن.", "Quantities are the approved opening count plus posted receipts. Issues and transfers are not linked yet; this is not current physical stock.", "পরিমাণ অনুমোদিত প্রারম্ভিক গণনা ও গৃহীত পণ্যের যোগফল। ব্যবহার ও স্থানান্তর এখনো যুক্ত নয়; এটি বর্তমান বাস্তব মজুত নয়।"],
+    scope: ["الرصيد يشمل الافتتاح والوارد المعتمد بعد خصم صافي صرف المطبخ. التحويلات الأخرى غير مشمولة.", "Opening and receipts less net kitchen issues. Other transfers excluded.", "প্রারম্ভিক মজুত ও প্রাপ্তি থেকে রান্নাঘরের নিট ব্যবহার বাদ। অন্য স্থানান্তর অন্তর্ভুক্ত নয়।"],
     noOpening: ["الرصيد ينتظر الجرد الافتتاحي واعتماده. لا توجد كميات افتراضية.", "Balances await the opening count and approval. No quantities are assumed.", "প্রারম্ভিক গণনা ও অনুমোদনের অপেক্ষা। কোনো পরিমাণ ধরে নেওয়া হয়নি।"],
     draft: ["مسودة", "Draft", "খসড়া"], approved: ["معتمد", "Approved", "অনুমোদিত"],
     posted: ["تم الاستلام", "Received", "গৃহীত"], reversed: ["معكوس بمرجع", "Reversed with reference", "রেফারেন্সসহ বিপরীত করা হয়েছে"],
@@ -152,6 +152,13 @@ const WarehouseUI = (() => {
       const data = await SupaEngine.warehouse({ action: "overview", p_location: LOCATION, p_as_of: state.asOf });
       if (seq !== state.sequence || invScreen === "purchases") return;
       if (data.schema_version !== 1 || !data.permissions?.can_read) throw new Error(text("unavailable"));
+      if (invScreen === "stock" && data.opening?.status === "approved" && state.asOf >= CUTOVER) {
+        const sheet = await SupaEngine.rpc("ph_kitchen_day", {p_day:state.asOf});
+        if (seq !== state.sequence || invScreen !== "stock") return;
+        if (!sheet.opened) throw new Error(text("unavailable"));
+        const balance = new Map(sheet.items.map(m=>[m.id,m.balance]));
+        for (const row of data.balances) if (balance.has(row.material_id) && row.qty_base!=null) row.qty_base=balance.get(row.material_id);
+      }
       state.data = data; state.error = ""; state.cacheConflict = false;
       if (!state.openingDirty) state.opening = openingDraft(data.opening);
       if (!state.receipt) state.receipt = newReceipt();
