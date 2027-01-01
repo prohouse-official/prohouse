@@ -1,10 +1,11 @@
 // ==================== المستلم المتبقي (فريق الشيف) ====================
-// الشاطئ وعبداللطيف بيرجّعوا المتبقي للروضة، والروضة (غالب) بترجّعه كله للمطبخ.
+// تأكيد الراجع من الشاطئ وعبداللطيف يدخل في وارد الروضة لليوم نفسه.
 // الشاشة بتعرض المتبقي اللي سجّله كل فرع بآخر اليوم، وفريق الشيف بيكبس ✓ أو بيكتب الكمية اللي وصلته فعلاً.
 // من يناير 2027 للروضة يُخصم فقط ما خُصص للتشغيل في اليوم التالي، ولا يُخصم الصوص.
 // صف لكل يوم بجدول leftover_checks: items = { "فرع|item_id": { ok: true } | { qty: رقم } }
 
 const RETURN_HUB = "الروضة"; // الفرع اللي بيرجعله المتبقي
+const HUB_REUSE_FROM = "2027-01-01"; // تاريخ جرد الإغلاق، بتوقيت الفرع
 
 // موظف الروضة (مو الشيف/المالك) بيشوف بس اللي راجع لفرعه
 function leftHubStaffView() {
@@ -23,6 +24,7 @@ async function leftoverReturnsToHub(date) {
   const out = { byCat: {}, byBranch: {}, pending: 0 };
   days.forEach((day, i) => ((day && day.items) || []).forEach(d => {
     const w = num(d.remainingWeight), plain = num(d.remaining);
+    if (date >= HUB_REUSE_FROM && w === null && num(d.remainingSauce) > 0) return;
     const qty = w !== null ? w : plain;
     if (!(qty > 0)) return; // الصوص لحاله ما بيرجع
     const it = Items.byId(d.itemId) || { category: "" };
@@ -44,7 +46,7 @@ let leftLoadSeq = 0;
 let leftLines = [];  // [{ key, branch, itemId, name, category, unit, qty, sauce }]
 let leftSaved = null;
 let leftSaving = false;
-const leftNewHub = (l,date) => date >= "2027-01-01" && l.branch === RETURN_HUB;
+const leftNewHub = (l,date) => date >= HUB_REUSE_FROM && l.branch === RETURN_HUB;
 const leftReuseLine = (l,date) => leftNewHub(l,date) && !l.sauce && !l.sauceOnly;
 const leftCanChoose = () => ["owner","chef"].includes(Auth.role());
 const leftStale = (l,v) => v && v.reportedQty != null && v.reportedQty !== l.qty;
@@ -59,7 +61,7 @@ function leftPlanned(l, v, day) {
 async function leftoverLines(date) {
   await Items.load();
   const branches = branchList();
-  const days = await Promise.all(branches.map(b => SupaEngine.getDay(date, b).catch(e => { if(b===RETURN_HUB && date>="2027-01-01") throw e; return null; })));
+  const days = await Promise.all(branches.map(b => SupaEngine.getDay(date, b).catch(e => { if(b===RETURN_HUB && date>=HUB_REUSE_FROM) throw e; return null; })));
   const order = new Map(Items.current.map((it, i) => [it.id, i]));
   const num = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
   const lines = [];
@@ -95,13 +97,14 @@ async function leftoverStatus(date) {
   return { date, rawdah, total: lines.length, done: lines.filter(l => leftConfirmed(saved, l) !== null).length };
 }
 
-// لصفحة الإنتاج: المتبقي المأكَّد لكل فرع وصنف (بالجرام/العدد) — من متبقي اليوم اللي قبل الطلبية
+// يُخصم فقط ما اعتمده الشيف للتشغيل من جرد الروضة، مع إبقاء حساب الأيام السابقة كما كان.
 async function leftoverForProduction(orderDate) {
   const date = addDaysStr(orderDate, -1);
   const [lines, saved] = await Promise.all([leftoverLines(date), SupaEngine.getLeftoverCheck(date)]);
-  return lines.filter(l => !l.sauce).map(l => {
-    const confirmed = leftNewHub(l,date)
-      ? (leftReuseLine(l,date) ? leftPlanned(l,saved?.items?.[l.key],orderDate) : 0)
+  const hubOnly = date >= HUB_REUSE_FROM;
+  return lines.filter(l => hubOnly ? leftReuseLine(l,date) : !l.sauce).map(l => {
+    const confirmed = hubOnly
+      ? leftPlanned(l,saved?.items?.[l.key],orderDate)
       : leftConfirmed(saved,l);
     return { ...l, confirmed };
   }).filter(l => l.confirmed > 0);
