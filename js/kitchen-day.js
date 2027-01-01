@@ -56,26 +56,35 @@ const KitchenDay = (() => {
     }
   }
   function render(message="") {
+    const friday=new Date(date+"T12:00:00Z").getUTCDay()===5;
     const list=page.items.filter(m=>m.balance>0 || m.row || m.carried>0);
     const saved=list.filter(m=>m.row);
     if(!list.some(m=>m.id===selected)) selected="";
     $("body").innerHTML=`
       <div class="kd-top"><label>تاريخ الطبخ<input type="date" id="kd-day" value="${esc(date)}" max="${today()}"></label>
       <button type="button" id="kd-refresh">تحديث الرصيد</button></div>
+      ${friday?'<p class="kd-info"><strong>الجمعة يوم بلا طبخ</strong><br>لا يلزم تسجيل إنتاج أو أصفار. سجّل المشتريات من «المخزون» ثم «استلام بضاعة».</p>':""}
       ${!page.opened?'<p class="kd-info">بانتظار اعتماد الجرد الافتتاحي. تظهر هنا الأصناف ذات الرصيد بعد الاعتماد، ويمكنك فتح طلبية الفروع الآن.</p>':
       !list.length?'<p>لا توجد أصناف متاحة للصرف لهذا التاريخ.</p>':
-      `<label>الصنف<input type="search" id="kd-search" placeholder="ابحث باسم الصنف" autocomplete="off"></label>
+      `${friday?'<button type="button" id="kd-exception" aria-expanded="false">عرض حركات المطبخ عند الحاجة</button>':""}
+      <div id="kd-daily" ${friday?"hidden":""}><label>الصنف<input type="search" id="kd-search" placeholder="ابحث باسم الصنف" autocomplete="off"></label>
       <select id="kd-item" aria-label="اختر الصنف"></select>
       <div id="kd-fields"></div>
       <div id="kd-status" role="status">${esc(message)}</div>
       <div class="kd-saved">${saved.length?`<h3>سجل اليوم · ${saved.length}</h3>`:""}
-       ${saved.map(m=>`<button type="button" data-material="${esc(m.id)}"><span>${esc(m.name)}</span><b>${m.row.ready!=null?"جاهز "+val(m,m.row.ready)+" "+esc(unit(m)):m.target?"أكمل الإنتاج":"صرف فقط"}</b></button>`).join("")}</div>`}`;
+       ${saved.map(m=>`<button type="button" data-material="${esc(m.id)}"><span>${esc(m.name)}</span><b>${m.row.ready!=null?"جاهز "+val(m,m.row.ready)+" "+esc(unit(m)):m.target&&!friday?"أكمل الإنتاج":"صرف فقط"}</b></button>`).join("")}</div></div>`}`;
     $("day").onchange=e=>{
       if(!e.target.value || e.target.value>today() || !canLeave()) {e.target.value=date;return;}
       reload(e.target.value);
     };
     $("refresh").onclick=()=>{ if(canLeave()) reload(date,selected); };
     if(!$("item"))return;
+    if($("exception")) {
+      const toggle=$("exception");
+      const open=on=>{ $("daily").hidden=!on;toggle.setAttribute("aria-expanded",String(on)); };
+      open(Boolean(selected || message || saved.length));
+      toggle.onclick=()=>open($("daily").hidden);
+    }
     const choose=id=>{
       if(id===selected){$("search").value="";options();return;}
       if(!canLeave()){ $("search").value="";options();return; }
@@ -102,12 +111,12 @@ const KitchenDay = (() => {
           <div class="kd-grid">${field("returned","أُعيد للمستودع")}${field("held","خام للمرّة القادمة")}</div>
         </details>
         ${page.sample&&!own?`<p>✓ عينة الأسبوع مسجّلة · ${esc(page.sample.name)} · ${esc(page.sample.date)}</p>`:
-          m.target?`<details id="kd-week"><summary>${own?"✓ تعديل عينة الأسبوع":"عينة التنظيف الأسبوعية"}</summary>
-          <p>عينة واحدة من السبت للجمعة. زِن نفس الدفعة قبل التنظيف وبعده، قبل الطبخ.</p>
+          m.target&&(!friday||own)?`<details id="kd-week"><summary>${own?"✓ تعديل عينة الأسبوع":"عينة التنظيف الأسبوعية"}</summary>
+          <p>عينة واحدة من السبت للخميس. زِن نفس الدفعة قبل التنظيف وبعده، قبل الطبخ.</p>
           <div class="kd-grid">${field("sample_before","قبل التنظيف")}${field("sample_after","بعد التنظيف")}</div>
           <p id="kd-loss"></p></details>`:""}
         <div id="kd-total" aria-live="polite"></div>
-        ${page.write?`<p class="kd-hint">${m.row?"عدّل إجمالي اليوم، لا تضف الصرف السابق مرة أخرى.":"سجّل إجمالي اليوم للصنف. اكتب صفرًا إذا ما فيه متبقٍ أو هدر."}</p>
+        ${page.write?`<p class="kd-hint">${m.row?"عدّل إجمالي اليوم، لا تضف الصرف السابق مرة أخرى.":friday?"سجّل فقط الحركة الفعلية إذا وجدت.":"سجّل إجمالي اليوم للصنف. اكتب صفرًا إذا ما فيه متبقٍ أو هدر."}</p>
         <button class="kd-save" type="button" id="kd-save">${m.row?"تحديث سجل اليوم":"حفظ سجل اليوم"}</button>
         ${row.ready==null?`<button class="kd-part" type="button" id="kd-issue">حفظ الصرف فقط</button>`:""}`:""}
       </fieldset>`;

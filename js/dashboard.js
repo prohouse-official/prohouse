@@ -254,7 +254,7 @@ function centralKitchen() {
 
 // حالة مهام فريق الشيف لليوم: الحضور، طباعة طلبية الفروع، وتسجيل الإنتاج
 async function loadKitchenStatus(k, day) {
-  const st = { attIn: 0, attOut: 0, prod: { total: 0, done: 0, printedAt: null } };
+  const st = { noCooking: new Date(day+"T12:00:00Z").getUTCDay()===5, attIn: 0, attOut: 0, prod: { total: 0, done: 0, printedAt: null } };
   try {
     const att = (await SupaEngine.getAttendance(day, k.name)) || [];
     st.attIn = att.filter(r => r.kind === "in").length; st.attOut = att.filter(r => r.kind === "out").length;
@@ -287,7 +287,7 @@ function kitchenCardHtml(k, st) {
       state: lf.total > 0 && lf.done >= lf.total ? "done" : lf.done > 0 ? "partial" : lf.total ? "todo" : "done",
       note: lf.total ? `${lf.done}/${lf.total}` : "ما في متبقي" });
   }
-  if (tabAllowed("production")) steps.push({ tab: "production", icon: "🏭", title: "تسجيل الإنتاج ومطابقته مع الطلبية", extra: "",
+  if (!st.noCooking && tabAllowed("production")) steps.push({ tab: "production", icon: "🏭", title: "تسجيل الإنتاج ومطابقته مع الطلبية", extra: "",
     state: p.total > 0 && p.done >= p.total ? "done" : p.done > 0 ? "partial" : "todo",
     note: p.total > 0 ? `${p.done}/${p.total}` : "—" });
   if (tabAllowed("itemnotes")) {
@@ -303,6 +303,7 @@ function kitchenCardHtml(k, st) {
         <span class="day-steps-branch">🍳 ${escHtml(k.name)}</span>
         <span class="day-steps-count">${steps.filter(x => x.state === "done").length}/${steps.length}</span>
       </div>
+      ${st.noCooking ? '<div class="kitchen-line">الجمعة يوم بلا طبخ، ولا يلزم تسجيل إنتاج.</div>' : ""}
       ${k.lead ? `<div class="kitchen-line">👨‍🍳 المسؤول: <b>${escHtml(k.lead)}</b></div>` : ""}
       ${staff.length ? `<div class="kitchen-line">👥 ${staff.map(x => escHtml(x)).join(" · ")}</div>` : ""}
       ${steps.map((x, i) => {
