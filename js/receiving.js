@@ -312,6 +312,9 @@ function renderReceivingView() {
       })()}
 
 
+      ${currentReceivingBranch === "الروضة" && currentReceivingDate >= "2027-01-01"
+        ? '<div class="rec-source-badge">سجّل إجمالي الجاهز الذي وضعته للبيع فعلاً، شاملًا ما أعاده الشيف للتشغيل من أمس مرة واحدة. لا تضف المعاد كاستلام منفصل.</div>'
+        : ""}
       <!-- فلاتر التركيز السريعة للجوال -->
       <div class="rec-filters-scroll">
         <button type="button" class="rec-filter-chip ${receivingActiveFilter === 'all' ? 'active' : ''}" data-filter="all" onclick="setReceivingFilter('all')">

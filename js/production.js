@@ -6,13 +6,17 @@ let prodDate = new Date().getHours() >= 12 ? addDaysStr(todayStr(), 1) : todaySt
 let prodLoadSeq = 0;
 let prodLines = [];   // [{ key, itemId, name, category, unit, ordered, perBranch: {فرع: كمية} }]
 let prodSaved = null; // صف production_checks
-let prodLeft = {};    // «فرع|اسم الصنف» → المتبقي المأكَّد من فريق الشيف (بينقص من المطلوب إنتاجه)
+let prodLeft = {};    // «فرع|اسم الصنف» → المتبقي المخصص للتشغيل (بينقص من المطلوب إنتاجه)
 
-// المطلوب إنتاجه لفرع = طلبيته − المتبقي اللي رجع منه وانأكّد (نفس الوحدة بس)
+// المطلوب إنتاجه لفرع = طلبيته − المتبقي المعتمد للتشغيل (نفس الوحدة بس)
+function prodReuseKey(l,b) {
+  return b+"|"+(b==="الروضة" && prodDate>="2027-01-02" ? (l.category||"-")+"|" : "")+chefNormName(l.name);
+}
 function prodNeed(l, b) {
   const o = l.perBranch[b];
   if (!o || !o.num) return { need: null, left: 0 };
-  const left = prodLeft[b + "|" + chefNormName(l.name)] || 0;
+  // لا تطرح وزنًا من عدد سفنديشات أو حبات.
+  const left = o.num.unit === "جم" ? prodLeft[prodReuseKey(l,b)] || 0 : 0;
   return { need: Math.max(0, o.num.qty - left), left };
 }
 
@@ -65,11 +69,11 @@ async function loadProductionView() {
   view.innerHTML = '<div class="loader">جاري تحميل الطلبية…</div>';
   try {
     const [lines, saved, left] = await Promise.all([prodOrderLines(prodDate), SupaEngine.getProduction(prodDate),
-      typeof leftoverForProduction === "function" ? leftoverForProduction(prodDate).catch(() => []) : []]);
+      typeof leftoverForProduction === "function" ? leftoverForProduction(prodDate) : []]);
     if (seq !== prodLoadSeq) return;
     prodLeft = {};
     left.filter(x => isWeightUnit(x.unit)).forEach(x => {
-      const k = x.branch + "|" + chefNormName(x.name);
+      const k = prodReuseKey(x,x.branch);
       prodLeft[k] = (prodLeft[k] || 0) + x.confirmed;
     });
     prodLines = lines; prodSaved = saved;
@@ -118,6 +122,7 @@ function renderProductionView() {
         <div class="field"><label>طلبية يوم</label><input type="date" id="prodDateInput" value="${prodDate}"></div>
         <div class="field"><label>الملخص</label><div class="readonly-field" id="prodSummary">${done}/${prodLines.length} صنف</div></div>
       </div>
+      ${prodDate>="2027-01-02"?'<div class="att-now">للروضة، احفظ استلام المتبقي أولًا. يُخصم من الطلب الموزون ما خصصته للتشغيل لنفس الصنف فقط. سجّل الإنتاج الجديد وحده.</div>':""}
       ${prodSaved && prodSaved.printed_at ? `<div class="att-now">🖨 انطبعت الطلبية ${new Date(prodSaved.printed_at).toLocaleTimeString(phLocale(), { hour: "2-digit", minute: "2-digit" })}</div>` : ""}
       ${tabAllowed("report") ? `<button type="button" class="btn btn-ghost att-small" id="prodPrintBtn">🖨 اطبع طلبية الفروع</button>` : ""}
     </div>
@@ -132,7 +137,7 @@ function renderProductionView() {
             const v = prodVal(items, l.key, b);
             return `<div class="prod-branch">
               <div class="prod-branch-name">${escHtml(b)}</div>
-              <div class="prod-branch-need">طلب: ${escHtml(o.text)}${prodNeed(l, b).left ? `<br><span class="prod-left">♻️ متبقي: ${prodFmt(prodNeed(l, b).left)} — أنتج <b>${prodFmt(prodNeed(l, b).need)}</b></span>` : ""}</div>
+              <div class="prod-branch-need">طلب: ${escHtml(o.text)}${prodNeed(l, b).left ? `<br><span class="prod-left">♻️ ${b==="الروضة" && prodDate>="2027-01-02"?"للتشغيل":"متبقي"} ${prodFmt(prodNeed(l, b).left)} جم · أنتج <b>${prodFmt(prodNeed(l, b).need)} جم</b></span>` : ""}</div>
               <div class="prod-cell"><input type="${o.num ? "number" : "text"}" inputmode="decimal" min="0" step="any" class="prod-input" data-prod-key="${escHtml(l.key)}" data-prod-branch="${escHtml(b)}" value="${escHtml(v ?? "")}" placeholder="المنتج" ${ro ? "disabled" : ""}>
                 ${ro ? "" : `<button type="button" class="prod-full" title="انعمل كامل">✓</button>`}</div>
               <div class="prod-diff-slot">${prodDiffHtml(prodNeed(l, b).need, v)}</div>

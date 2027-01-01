@@ -270,6 +270,17 @@ async function loadKitchenStatus(k, day) {
   return st;
 }
 
+function kitchenReadySummary(left) {
+  if (!left?.rawdah?.length || !["chef","owner"].includes(Auth.role())) return "";
+  return `<details class="item-card" style="margin:8px 0" open>
+    <summary style="font-weight:700">جرد الروضة · <bdi>${escHtml(left.date)}</bdi> · ${left.rawdah.length} أصناف</summary>
+    ${left.rawdah.map(x=>`<div style="display:flex;gap:5px;justify-content:space-between;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid #ddd">
+      <span>${escHtml(x.name)} · ${prodFmt(x.qty)} ${escHtml(x.unit)}</span>
+      <small>${x.confirmed===null?"بانتظار التأكيد":(x.confirmed!==x.qty?"استُلم "+prodFmt(x.confirmed)+" "+escHtml(x.unit)+" · ":"")+(x.reuse?"للتشغيل "+prodFmt(x.reuse)+" "+escHtml(x.unit):"استلام فقط")}</small>
+    </div>`).join("")}
+  </details>`;
+}
+
 function kitchenCardHtml(k, st) {
   const staff = Array.isArray(k.staff) ? k.staff.filter(Boolean) : [];
   st = st || { attIn: 0, attOut: 0, prod: { total: 0, done: 0 } };
@@ -279,14 +290,14 @@ function kitchenCardHtml(k, st) {
   if (tabAllowed("attendance")) steps.push({ tab: "attendance", icon: "🕘", title: "الحضور والانصراف", extra: `data-att-place="${escHtml(k.name)}"`,
     state: st.attIn > 0 && st.attOut >= st.attIn ? "done" : st.attIn > 0 ? "partial" : "todo",
     note: st.attIn > 0 ? `${st.attIn} حضور · ${st.attOut} انصراف` : "باقي" });
-  if (tabAllowed("report") || tabAllowed("production")) steps.push({ tab: tabAllowed("report") ? "report" : "production", icon: "🖨", title: "طباعة طلبية الفروع", extra: `data-chef-print="1"`,
-    state: p.printedAt ? "done" : "todo", note: p.printedAt ? "تم" : "باقي" });
   if (tabAllowed("leftovers")) {
     const lf = st.left || { total: 0, done: 0 };
-    steps.push({ tab: "leftovers", icon: "♻️", title: "استلام المتبقي من الروضة", extra: "",
-      state: lf.total > 0 && lf.done >= lf.total ? "done" : lf.done > 0 ? "partial" : lf.total ? "todo" : "done",
-      note: lf.total ? `${lf.done}/${lf.total}` : "ما في متبقي" });
+    steps.push({ tab: "leftovers", icon: "♻️", title: "المستلم المتبقي", extra: "",
+      state: !st.left ? "todo" : lf.total > 0 && lf.done >= lf.total ? "done" : lf.done > 0 ? "partial" : lf.total ? "todo" : "done",
+      note: !st.left ? "تحقق من الجرد" : lf.total ? `${lf.done}/${lf.total}` : "ما في متبقي" });
   }
+  if (tabAllowed("report") || tabAllowed("production")) steps.push({ tab: tabAllowed("report") ? "report" : "production", icon: "🖨", title: "طباعة طلبية الفروع", extra: `data-chef-print="1"`,
+    state: p.printedAt ? "done" : "todo", note: p.printedAt ? "تم" : "باقي" });
   if (!st.noCooking && tabAllowed("production")) steps.push({ tab: "production", icon: "🏭", title: "تسجيل الإنتاج ومطابقته مع الطلبية", extra: "",
     state: p.total > 0 && p.done >= p.total ? "done" : p.done > 0 ? "partial" : "todo",
     note: p.total > 0 ? `${p.done}/${p.total}` : "—" });
@@ -313,7 +324,7 @@ function kitchenCardHtml(k, st) {
           <span class="day-step-title">${x.title}<small class="day-step-owner">👤 ${escHtml(taskOwner(k.name, x.tab) || team)}</small></span>
           <span class="day-step-status">${label}</span>
           <span class="day-step-go">‹</span>
-        </button>`;
+        </button>${x.tab==="leftovers"?kitchenReadySummary(st.left):""}`;
       }).join("")}
     </div>`;
 }

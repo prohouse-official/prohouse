@@ -519,6 +519,7 @@ function renderRemainingView(receivingData, salesData) {
         </div>
       </div>
 
+      ${currentRemainingBranch==="الروضة" && currentRemainingDate>="2027-01-01" ? '<div class="att-now">سجّل ما بقي من الجاهز لكل صنف. اكتب صفرًا إذا نفد. يرى الشيف الكميات في «المستلم المتبقي». المتبل النيّ يزنه الشيف وحده.</div>' : ""}
       <div class="rem-stats-row">
         <div class="rem-stat-pill">
           <span class="rem-stat-num">${countedItemsCount}/${totalItemsCount}</span>
@@ -1294,10 +1295,29 @@ async function sendSauceFormIfChanged(date, branch, items) {
 }
 
 async function closeOperationalDay() {
+  if(currentRemainingBranch==="الروضة" && currentRemainingDate>="2027-01-01"){
+    const pending=(cachedReceivingDataForRemaining?.items||[]).filter(r=>{
+      const v=currentRemainingData[r.itemId||r.id]||{};
+      const field=document.getElementById("remweight-"+(r.itemId||r.id));
+      return Number(r.received)>0 && field && (!field.validity.valid || [v.remainingWeight,v.remainingSauce,v.remaining].every(n=>n==null || String(n).trim()===""));
+    });
+    if(pending.length){
+      setRemainingFilter("uncounted");
+      const first=pending[0],id=first.itemId||first.id;
+      showToast("باقي "+pending.length+" من الأصناف المستلمة. راجع "+(first.itemName||Items.byId(id)?.name||"الكمية")+" واكتب صفرًا إذا نفد.");
+      const field=document.getElementById("remweight-"+id);
+      if(field){
+        const parent=field.closest("details");if(parent)parent.open=true;
+        field.scrollIntoView({block:"center"});field.focus();
+      }
+      return;
+    }
+  }
   if (!(await phConfirm("هل أنت متأكد من إغلاق اليوم التشغيلي واعتماد كافة الكميات والجرد؟ بعد الإغلاق لن يمكن التعديل إلا بإذن المدير."))) {
     return;
   }
 
+  setRemainingFilter("all");
   const emp = Auth.getEmployee();
   currentRemainingMeta = {
     isClosed: true,

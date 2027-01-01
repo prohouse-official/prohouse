@@ -842,18 +842,26 @@ async function runTomorrowReport() {
   if (tomorrowReportCombined && !branchFilter && branches.length > 1) {
     // المتبقي اليوم: متبقي فرع الروضة بس لليوم اللي قبل تاريخ الطلبية (طلبية الاثنين = متبقي الأحد)
     let remItems = null;
+    const prevDate = addDaysStr(date, -1);
+    const planned = prevDate >= "2027-01-01";
     try {
-      const prevDate = addDaysStr(date, -1);
-      const prev = await Sync.get("getDay", { date: prevDate, branch: "الروضة" }, "day:" + prevDate + ":الروضة").catch(() => null);
-      remItems = ((prev && prev.items) || []).map(x => {
-        const w = !blank(x.remainingWeight) ? Number(x.remainingWeight) : null, n = w === null && !blank(x.remaining) ? Number(x.remaining) : null;
-        const it = Items.byId(x.itemId) || { id: x.itemId, name: x.itemName, category: "-", unit: x.unit };
-        // اسم الطبق إذا انكتب، وإلا اسم الخانة برقمها (لحم الشيف 2)
-        return { id: x.itemId, name: String(x.cookName || "").trim() || String(it.name || x.itemName || "").trim(), category: it.category || "-", w: w > 0 ? w : null, n: n > 0 ? n : null };
-      }).filter(x => x.w || x.n);
-    } catch (e) { remItems = null; }
+      if (planned) {
+        remItems = await chefReuseForSheet(date);
+      } else {
+        const prev = await Sync.get("getDay", { date: prevDate, branch: "الروضة" }, "day:" + prevDate + ":الروضة").catch(() => null);
+        remItems = ((prev && prev.items) || []).map(x => {
+          const w = !blank(x.remainingWeight) ? Number(x.remainingWeight) : null, n = w === null && !blank(x.remaining) ? Number(x.remaining) : null;
+          const it = Items.byId(x.itemId) || { id: x.itemId, name: x.itemName, category: "-", unit: x.unit };
+          // اسم الطبق إذا انكتب، وإلا اسم الخانة برقمها (لحم الشيف 2)
+          return { id: x.itemId, name: String(x.cookName || "").trim() || String(it.name || x.itemName || "").trim(), category: it.category || "-", w: w > 0 ? w : null, n: n > 0 ? n : null };
+        }).filter(x => x.w || x.n);
+      }
+    } catch (e) {
+      remItems = null;
+      if (planned && run === tomorrowReportRun) showToast("تعذّر تحميل كميات التشغيل المعتمدة. راجع المستلم المتبقي.");
+    }
     if (run !== tomorrowReportRun) return;
-    const combined = chefCombinedSheet(branches, perBranch, order, boq, remItems);
+    const combined = chefCombinedSheet(branches, perBranch, order, boq, remItems, planned);
     lastTomorrowReportSheets = combined.rows.length ? [combined] : [];
   } else if (boq.length) {
     const fmt = (q) => String(Number(q) || 0);
@@ -925,7 +933,14 @@ const SUB_BRANCH = "اشتراكات";  // عمودها بالورقة المج�
 // لما تكرار يفصل التوصيل عن الاستلام: عمودين بدل «اشتراكات»
 const SUB_DELIVERY = "اشتراكات توصيل", SUB_PICKUP = "اشتراكات استلام";
 
-function chefCombinedSheet(branches, perBranch, order, boq = [], remItems = null) {
+// أوزان جرد الفرع بوحدة الجرام، والعدد يبقى بوحدته. نعرض المخصص فقط، دون تغيير إجمالي الطلب.
+async function chefReuseForSheet(date) {
+  const lines = await leftoverForProduction(date);
+  return lines.filter(x => x.branch === "الروضة" && !x.sauce && !x.sauceOnly && Number.isFinite(x.confirmed) && x.confirmed > 0)
+    .map(x => ({ id: x.itemId, name: x.name, category: x.category || "-", unit: isWeightUnit(x.unit) ? "جم" : x.unit || "عدد", qty: x.confirmed }));
+}
+
+function chefCombinedSheet(branches, perBranch, order, boq = [], remItems = null, planned = false) {
   const rows = new Map();
   const shades = {}; // عمود اشتراكات يوم → "dark" | "empty"
   const orderBranches = branches.length; // أعمدة الفروع الحقيقية (قبل ما نضيف أعمدة الاشتراكات)
@@ -1029,7 +1044,21 @@ function chefCombinedSheet(branches, perBranch, order, boq = [], remItems = null
   // ولو مو بالطلبية (بيستو، كاري…) بياخد سطر لحاله باسمه تحت تصنيفه
   const remKey = (n) => chefLooseName(n).replace(/[….\s]+$/, "");
   const remFmt = (v) => [v.g ? `${Math.round(v.g * 100) / 100} جم` : "", v.n ? String(Math.round(v.n * 100) / 100) : ""].filter(Boolean).join(" + ");
-  if (remItems && remItems.length) {
+  if (planned && remItems && remItems.length) {
+    const grouped = new Map();
+    remItems.forEach(x => {
+      const k = JSON.stringify([x.category, chefNormName(x.name), x.unit]);
+      if (!grouped.has(k)) grouped.set(k, { ...x, qty: 0 });
+      grouped.get(k).qty += x.qty;
+    });
+    grouped.forEach((v, k) => {
+      const target = [...rows.values()].find(r => r.category === v.category && chefNormName(r.name) === chefNormName(v.name)
+        && r.parts["الروضة"]?.every(p => p.key === (v.unit === "جم" ? "g" : "n:" + v.unit)));
+      const remToday = `${Math.round(v.qty * 100) / 100} ${v.unit}`;
+      if (target) target.remToday = remToday;
+      else rows.set("reuse:" + k, { category: v.category, name: v.name, base: "", rank: categoryRank(v.category), sort: 5000 + (order.get(v.id) ?? 9999), sizes: new Set(), parts: {}, notes: ["مُعاد للروضة"], remToday });
+    });
+  } else if (remItems && remItems.length) {
     const own = new Map();
     remItems.forEach(x => {
       const k = remKey(x.name);
@@ -1054,7 +1083,7 @@ function chefCombinedSheet(branches, perBranch, order, boq = [], remItems = null
   })).sort((a, b) => a.rank - b.rank || a.sort - b.sort);
   const used = branches.filter((b, i) => list.some(r => r.byBranch[i]));
   const idx = used.map(b => branches.indexOf(b));
-  return { combined: true, hasRem: !!(remItems && remItems.length), branch: "كل الفروع", branches: used, shades, rows: list.map(r => ({ ...r, byBranch: idx.map(i => r.byBranch[i]) })) };
+  return { combined: true, planned, hasRem: !!(remItems && remItems.length), branch: "كل الفروع", branches: used, shades, rows: list.map(r => ({ ...r, byBranch: idx.map(i => r.byBranch[i]) })) };
 }
 
 // أعمدة ورقة كل الفروع: استلام | الفئة | تسليم | اسم الصنف | حجم السفنديش | إجمالي المطلوب | فرع، فرع…
@@ -1065,7 +1094,7 @@ function chefCombinedLayout(sheet) {
   const branchW = n > 3 ? 24 : 30;
   return {
     cols: [15.2, 15.2, 15.2, 40, 23.68, 40, ...(sheet.hasRem ? [30] : []), ...sheet.branches.map(() => branchW), 50],
-    headers: ["استلام", "الفئة", "تسليم", "اسم الصنف", "حجم السفنديش", "إجمالي المطلوب", ...(sheet.hasRem ? ["المتبقي اليوم"] : []), ...sheet.branches, "ملاحظات"]
+    headers: ["استلام", "الفئة", "تسليم", "اسم الصنف", "حجم السفنديش", sheet.planned && sheet.hasRem ? "الطلب قبل الخصم" : "إجمالي المطلوب", ...(sheet.hasRem ? [sheet.planned ? "مُعاد لتشغيل الروضة" : "المتبقي اليوم"] : []), ...sheet.branches, "ملاحظات"]
   };
 }
 
