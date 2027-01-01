@@ -68,7 +68,17 @@ let browser, preview;
   assert(capped, "Fixture server rejects a second 2kg partial against a 3kg invoice after 2kg was received");
   await page.locator('[data-wh-screen="stock"]').click(); await page.locator("#whAsOf").waitFor();
   assert((await page.locator(".wh-stock-row").first().textContent()).includes("2 كجم"));
-  assert(await page.getByText(/الصرف والتحويلات غير مربوطين بعد/).isVisible());
+  assert(await page.getByText("الرصيد يشمل الافتتاح والوارد المعتمد بعد خصم صافي صرف المطبخ. التحويلات الأخرى غير مشمولة.", { exact: true }).isVisible());
+  await page.evaluate(() => previewKitchenIssues.push(
+    { material_id: "test-rice", work_date: "2027-01-01", issued: 700, returned: 200 },
+    { material_id: "test-rice", work_date: "2027-01-02", issued: 100, returned: 0 }
+  ));
+  for (let refresh = 0; refresh < 2; refresh++) {
+    await page.locator("#whRefresh").click();
+    await page.locator(".wh-stock-row").first().waitFor();
+    assert.equal(await page.locator(".wh-stock-row").first().locator("b").textContent(), "1.5 كجم",
+      "Only net kitchen issues up to the selected day are deducted, once per physical receipt");
+  }
   assert.equal(await page.evaluate(() => previewData.receipts.filter(r => r.status === "posted").length), 1, "One physical receipt is recorded");
   await page.screenshot({ path: path.join(__dirname, "../warehouse-stock.png"), fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, "Mobile layout has no horizontal overflow");

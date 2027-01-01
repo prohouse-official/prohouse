@@ -5,7 +5,7 @@
 <title>معاينة محلية للمستودع</title>
 <link rel="stylesheet" href="css/style.css">
 <style>
-  body { margin: 0; padding: 16px; background: #f4f5ef; font-family: system-ui, sans-serif; }
+  body { margin: 0; padding: 16px; background: #f4f5ef; }
   .demo-controls { max-width: 960px; margin: 0 auto 20px; border: 2px dashed #ad8a31; border-radius: 14px; background: #fff8df; padding: 14px; }
   .demo-controls strong, .demo-controls p { display: block; margin: 0 0 10px; }
   .demo-controls label { display: inline-flex; gap: 8px; align-items: center; margin: 4px 12px; }
@@ -47,7 +47,19 @@
         .filter(r => r.status === "posted").reduce((sum, r) => sum + r.lines.filter(l => l.material_id === m.id)
         .reduce((s, l) => s + WarehouseUI.test.convertedQuantity(l, m), 0), 0) }));
   }
+  // Synthetic kitchen movements only. The application reads net balances from this RPC.
+  const previewKitchenIssues = [];
   const SupaEngine = {
+    rpc: async (name, {p_day}) => {
+      if (name !== "ph_kitchen_day") throw new Error("Unsupported preview RPC");
+      const opened = previewData.opening.status === "approved" && p_day >= previewData.opening.effective_date;
+      const items = opened ? balances().map(row => {
+        const net = previewKitchenIssues.filter(x => x.material_id === row.material_id && x.work_date <= p_day)
+          .reduce((sum, x) => sum + x.issued - x.returned, 0);
+        return { id: row.material_id, balance: row.qty_base - net };
+      }) : [];
+      return {opened, items};
+    },
     getInventory: async () => ({ materials: [], moves: [] }),
     warehouse: async body => {
       await new Promise(resolve => setTimeout(resolve, 70));

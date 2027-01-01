@@ -427,6 +427,7 @@ async function renderDashboard() {
 
   if (typeof fillHomeDaySummaries === "function") fillHomeDaySummaries(today);
   renderPurchaseAlertsCard();
+  window.PHReview?.mount();
   if (typeof renderShiftNotesCard === "function") renderShiftNotesCard();
   if (typeof renderComplianceCard === "function") renderComplianceCard();
   const swiper = document.getElementById("homeSwiper");
