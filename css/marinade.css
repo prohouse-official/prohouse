@@ -1,0 +1,16 @@
+#kd-host #kd-mar{grid-column:1/-1}
+#mar-view{font-size:15px;padding:4px 2px}
+#mar-view .mar-head{font-size:20px;font-weight:800;margin-top:8px}
+#mar-view .mar-top,#mar-view .mar-stat{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:4px 0}
+#mar-view #mar-refresh{width:auto;min-height:34px;padding:4px 12px}
+#mar-view .mar-table,#mar-view .mar-box{border:1px solid #d1d5da;border-radius:12px;padding:9px;margin:10px 0}
+#mar-view .mar-line{display:grid;grid-template-columns:1fr .85fr 1.05fr;align-items:center;gap:6px;text-align:center}
+#mar-view .mar-adj .mar-line{grid-template-columns:repeat(3,minmax(0,1fr))}
+#mar-view .mar-title{font-size:14px;padding:4px 0;background:#f2f4f5}
+#mar-view .mar-stat small{display:block;color:#595959}
+#mar-view h3{font-size:17px;margin:2px 0}
+#mar-view label,#mar-view #mar-edit{margin-top:8px}
+#mar-view .mar-line input{text-align:center}
+#mar-view #mar-preview:not(:empty),#mar-view #mar-message:not(:empty){background:#ebf6ef;color:#115338;padding:8px;border-radius:8px;margin:8px 0}
+#mar-view #mar-error{color:#952014}
+#mar-view #mar-save{margin:12px 0 0}

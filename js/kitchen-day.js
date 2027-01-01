@@ -20,17 +20,18 @@ const KitchenDay = (() => {
   function mount() {
     const user=Auth.getEmployee()?.id;
     if (user!==activeUser) {
-      activeUser=user; seq++; selected=""; page=null; dirty=false; busy=false; date=today();mode="day";
+      PHMarinade.reset();activeUser=user; seq++; selected=""; page=null; dirty=false; busy=false; date=today();mode="day";
       $("host").innerHTML="";
     }
     const access=["owner","chef","accountant"].includes(Auth.role());
     $("host").hidden=!access;
-    $("orders").hidden=!access?false:mode==="day";
+    $("orders").hidden=!access?false:mode!=="orders";
     if(!access) return;
     if(!$("body")) {
-      $("host").innerHTML='<nav class="kd-tabs"><button type="button" id="kd-tab">صرف وإنتاج المطبخ</button><button type="button" id="kd-branch">طلبية الفروع</button></nav><div id="kd-body"></div>';
+      $("host").innerHTML='<nav class="kd-tabs"><button type="button" id="kd-tab">صرف وإنتاج المطبخ</button><button type="button" id="kd-branch">طلبية الفروع</button><button type="button" id="kd-mar">متبل الطلبات · الروضة</button></nav><div id="kd-body"></div><div id="mar-view" hidden></div>';
       $("tab").onclick=()=>switchMode("day");
       $("branch").onclick=()=>switchMode("orders");
+      $("mar").onclick=()=>switchMode("mar");
     }
     switchMode(mode);
     if(!busy && !dirty) reload(today(),date===today()?selected:"");
@@ -39,7 +40,10 @@ const KitchenDay = (() => {
     mode=next;
     $("tab").setAttribute("aria-pressed",next==="day");
     $("branch").setAttribute("aria-pressed",next==="orders");
-    $("orders").hidden=next==="day"; $("body").hidden=next!=="day";
+    $("mar").setAttribute("aria-pressed",next==="mar");
+    document.getElementById("mar-view").hidden=next!=="mar";
+    if(next==="mar")PHMarinade.load();
+    $("orders").hidden=next!=="orders"; $("body").hidden=next!=="day";
   }
   async function reload(day,id="") {
     const ticket=++seq;
@@ -72,7 +76,7 @@ const KitchenDay = (() => {
       <div id="kd-fields"></div>
       <div id="kd-status" role="status">${esc(message)}</div>
       <div class="kd-saved">${saved.length?`<h3>سجل اليوم · ${saved.length}</h3>`:""}
-       ${saved.map(m=>`<button type="button" data-material="${esc(m.id)}"><span>${esc(m.name)}</span><b>${m.row.ready!=null?"جاهز "+val(m,m.row.ready)+" "+esc(unit(m)):m.target&&!friday?"أكمل الإنتاج":"صرف فقط"}</b></button>`).join("")}</div></div>`}`;
+       ${saved.map(m=>`<button type="button" data-material="${esc(m.id)}"><span>${esc(m.name)}</span><b>${m.row.ready!=null?"جاهز "+val(m,m.row.ready)+" "+esc(unit(m)):m.row.to_order>0&&m.row.raw_used===m.row.to_order?"للطلبات":m.target&&!friday?"أكمل الإنتاج":"صرف فقط"}</b></button>`).join("")}</div></div>`}`;
     $("day").onchange=e=>{
       if(!e.target.value || e.target.value>today() || !canLeave()) {e.target.value=date;return;}
       reload(e.target.value);
@@ -100,12 +104,14 @@ const KitchenDay = (() => {
     $("body").querySelectorAll("[data-material]").forEach(b=>b.onclick=()=>{choose(b.dataset.material);$("host").scrollIntoView({block:"start"});});
     const m=current(); if(!m)return;
     const row=m.row||{}, f=factor(m), u=esc(unit(m)), own=row.sample_before!=null;
+    const onOrder=["PROT-salmon","PROT-fish_fillet","PROT-beef_fillet","PROT-beef_striploin","PROT-beef_forequarter","PROT-beef_brisket"].includes(m.id);
     const field=(key,label)=>`<label>${label}<input id="kd-${key}" type="text" inputmode="decimal" dir="ltr" placeholder="${u}" autocomplete="off" value="${val(m,row[key])}"></label>`;
     $("fields").innerHTML=`
       <div class="kd-info"><strong>${esc(m.name)}</strong> · رصيد المستودع ${val(m,m.balance)} ${u}
       ${m.carried?"<br>خام مرحّل تلقائيًا من المطبخ "+val(m,m.carried)+" "+u:""}</div>
       <fieldset id="kd-form" ${page.write?"":"disabled"}>
         <div class="kd-grid">${field("issued","المنصرف من المستودع")}${field("ready","الجاهز بعد الطبخ")}${field("remaining","المتبقي الجاهز")}${field("waste","الهدر الفعلي")}</div>
+        ${onOrder?`<div class="kd-info">${field("to_order","من الخام أعلاه، كم خُصص للطلبات قبل التتبيل؟")}<button type="button" id="kd-all">كل الخام للطلبات</button><p>اتركها فارغة إذا طبخت الكل. زن المتبل النيّ في «متبل الطلبات» فقط ولا تضفه للجاهز أو للخام المرحّل.</p></div>`:""}
         <label id="kd-why">سبب الهدر<input id="kd-reason" maxlength="250" value="${esc(row.reason)}" placeholder="مثلاً تلف أثناء التحضير"></label>
         <details ${row.held||row.returned?"open":""}><summary>مرتجع أو خام متبقٍ في المطبخ</summary>
           <div class="kd-grid">${field("returned","أُعيد للمستودع")}${field("held","خام للمرّة القادمة")}</div>
@@ -130,10 +136,11 @@ const KitchenDay = (() => {
     function collect() {
       const o={material_id:m.id,revision:row.revision||0,carried:m.carried};
       for(const k of ["issued","returned","held","ready","remaining","waste","sample_before","sample_after"])o[k]=read(k);
+      if(onOrder)o.to_order=read("to_order")??0;
       o.reason=o.waste>0?$("reason").value.trim():null;
       return o;
     }
-    const raw=o=>o.issued-(o.returned||0)+o.carried-(o.held||0);
+    const raw=o=>o.issued-(o.returned||0)+o.carried-(o.held||0)-(o.to_order||0);
     function totals(){
       $("why").hidden=!(num($("waste").value)>0);
       const el=$("total");el.className="";el.textContent="";
@@ -144,8 +151,8 @@ const KitchenDay = (() => {
           $("loss").textContent="فرق العينة "+val(m,o.sample_before-o.sample_after)+" "+u+" · لا تضفه للصرف";
         if(o.issued==null)return;
         const net=o.issued-(o.returned||0), used=raw(o);
-        if(used<0)throw Error("راجع الخام والمرتجع");
-        let label="صافي الصرف "+val(m,net)+" "+u+" · الخام المستخدم "+val(m,used)+" "+u;
+        if(used<0)throw Error("راجع الخام والمرتجع والمخصص للطلبات");
+        let label="صافي الصرف "+val(m,net)+" "+u+" · الخام للطبخ "+val(m,used)+" "+u;
         if(used>0 && m.target && o.ready!=null) {
           const pct=100*o.ready/used;
           label+="\nالعائد "+Number(pct.toFixed(2))+"٪ · المعتاد "+m.target+"٪";
@@ -155,6 +162,13 @@ const KitchenDay = (() => {
       }catch(e){el.textContent=e.message;}
     }
     $("form").oninput=()=>{dirty=true;$("status").textContent="";totals();};totals();
+    if($("all"))$("all").onclick=()=>{
+      try {
+        const available=(read("issued")||0)+m.carried-(read("returned")||0)-(read("held")||0);
+        if(available<=0)throw Error("حدّد كمية الخام المتاحة أولاً");
+        $("to_order").value=val(m,available);dirty=true;$("status").textContent="";totals();
+      }catch(e){$("status").textContent=e.message;}
+    };
     async function save(partial) {
       if(busy||!page.write)return;
       const ticket=seq;
