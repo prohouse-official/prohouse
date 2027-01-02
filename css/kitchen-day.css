@@ -27,3 +27,47 @@
 #kd-host .kd-saved button span small{display:block;color:#52645c;font-size:13px;margin-top:3px}
 #kd-host .kd-saved button b{flex-shrink:0}
 #kd-host #kd-status:empty{display:none}
+
+/* Weigh each dish once, then allocate the measured quantity to branches. */
+#kd-orders{max-width:700px;margin:auto;direction:rtl}
+#kd-orders .prod-cat-head{align-items:center;gap:8px;flex-wrap:wrap}
+#kd-orders .prod-cat-count{margin-inline-start:auto}
+#kd-orders .prod-sum{display:grid;gap:3px;font-size:13px;font-weight:600;color:#24594c}
+#kd-orders .prod-sum strong{font-size:16px}
+#kd-orders .prod-item{padding:14px;margin:10px 0}
+#kd-orders .prod-item-head{font-size:18px;margin:0 0 5px}
+#kd-orders .prod-target{font-size:14px;font-weight:700;color:#49544e}
+#kd-orders .prod-measure{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff5c8;padding:10px;border-radius:11px;font-size:16px;font-weight:800;margin:8px 0}
+#kd-orders .prod-branch-grid{display:flex;flex-direction:column;gap:0}
+#kd-orders .prod-branch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:center;border:0;border-bottom:1px solid #e0e1dc;border-radius:0;padding:9px 1px}
+#kd-orders .prod-branch-name{font-size:15px}
+#kd-orders .prod-branch-need{font-size:13px;color:#53605d;margin:2px 0}
+#kd-orders .prod-left{color:#075f51}
+#kd-orders .prod-diff-slot{grid-column:2;text-align:center;margin:0;font-size:12px}
+#kd-orders .prod-diff.todo{display:none}
+#kd-orders .prod-cell{gap:6px}
+#kd-orders .prod-cooked,#kd-orders .prod-input,#kd-orders .prod-full{background:white;color:#162823;font:inherit;font-size:17px;text-align:center;font-weight:700;width:96px;min-height:44px;padding:5px;border:1px solid #9ba7a0;border-radius:9px;box-sizing:border-box}
+#kd-orders .prod-full{width:43px;color:#156848;border-color:#418766}
+#kd-orders .prod-cooked{width:120px;border-color:#9b7c00}
+#kd-orders .prod-input:focus,#kd-orders .prod-cooked:focus{outline:2px solid #222}
+#kd-orders .prod-totals{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px;border-radius:9px;background:#e7f4ed;color:#144f40;margin-top:9px;padding:10px;font-size:14px}
+#kd-orders .prod-totals.prod-warn{color:#942519;background:#fff0ee;font-weight:700}
+#kd-orders .prod-totals:empty{display:none}
+#kd-orders .prod-more{margin:12px 0;padding:10px;border:1px solid #d5dcd8;border-radius:10px;background:white}
+#kd-orders .prod-more summary{cursor:pointer;font-weight:700;padding:5px}
+#kd-orders .prod-more select{width:100%;min-width:0;height:44px;font:inherit}
+#kd-orders .prod-save-bar{z-index:2;padding:6px;background:#ffffffee;border-radius:14px}
+#kd-orders #prodSaveBtn{width:100%;font-size:17px}
+#kd-orders .prod-note{font-size:14px}
+@media(max-width:370px){
+ #kd-orders .prod-input{width:80px}
+ #kd-orders .prod-cooked{width:99px}
+ #kd-orders .prod-branch-name{font-size:14px}
+}
+#kd-orders .prod-item,#kd-orders .prod-cat-head{line-height:1.55}
+#kd-orders .prod-diff-slot:has(.todo){display:none}
+#kd-orders .prod-branch-need{line-height:1.5}
+#kd-orders .prod-branch{padding-block:7px}
+#kd-orders .prod-totals{line-height:1.6}
+#kd-orders .prod-more select{display:block}
+#kd-host #kd-use-output{background:#e4f5ed;color:#0c6045;border-color:#27765b}

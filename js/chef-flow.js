@@ -7,8 +7,8 @@ const ChefFlow = (() => {
     ["leftovers","استلام المتبقي","بعد اعتماد جرد الروضة، طابق كل صنف بالميزان وحدّد ما يصلح للتشغيل. احفظ الاستلام قبل حساب المطلوب."],
     ["production","مراجعة الطلبية","راجع المطلوب لكل صنف بعد خصم المتبقي المعتمد. لا تطرحه مرة ثانية. أجّل تعبئة حصص الفروع إلى وقت التوزيع.","kd-branch"],
     ["production","الصرف وعينة التنظيف","افتح القسم أو ابحث عن الصنف. اكتب إجمالي ما سحبته واختر «مراجعة الصرف» ثم «اعتماد الصرف». لعينة الأسبوع افتح الصنف من سجل اليوم وزِن نفس الدفعة قبل التنظيف وبعده.","kd-tab"],
-    ["production","وزن الإنتاج","افتح الصنف من سجل اليوم. تكفي حركة الصرف للمكونات مثل البهارات والزيت. زِن كامل الإنتاج الجديد مرة واحدة قبل التقسيم. بعد التوزيع أكمل المتبقي الجاهز والهدر الفعلي واحفظ السجل.","kd-tab"],
-    ["production","توزيع الحصص","اكتب حصة كل فرع طلب الصنف فقط، حتى لو كان فرعًا واحدًا. طابق مجموع الحصص والباقي مع الناتج ثم اضغط «حفظ الإنتاج».","kd-branch"],
+    ["production","وزن الإنتاج","زِن كل طبخة لوحدها قبل التوزيع. اكتب الجاهز الجديد بالجرام فوق حصص الفروع. تقدر تحفظ الأوزان الآن وتكمل الحصص بعدين.","kd-branch"],
+    ["production","توزيع الحصص","تحت كل طبخة، اكتب حصة كل فرع بالوحدة الظاهرة. راجع المتبقي واضغط «حفظ الإنتاج». الموقع يجمع أوزان الدجاج تلقائيًا. في سجل الصدور اضغط «استخدم إجمالي الطبخات» وراجع الهدر قبل التحديث.","kd-branch"],
     ["salads","تجهيز السلطات","راجع التاريخ والفرع، وسجّل الجاهز والناقص من المكونات المطلوبة لكل فرع ثم احفظ القائمة."],
     ["purorder","طلب النواقص","عند الحاجة، راجع الموجود والطلبات السابقة ثم اكتب الكمية المطلوبة ووحدتها. إذا ما عندك نقص انتقل للخطوة التالية."],
     ["production","تسليم المتبل","زِن كل المتبل النيّ المتروك للطلبات، بما فيه الباقي السابق. تأكد أن الشاشة تعرض وزن التسليم قبل الحفظ.","kd-mar"],
@@ -70,7 +70,7 @@ const ChefFlow = (() => {
     if (tab==="attendance") return !!view.querySelector("#attSave");
     if (tab==="salads" && typeof saladDraft !== "undefined" && JSON.stringify(saladDraft)!==JSON.stringify(saladCheck?.items || {})) return true;
     if (view.querySelector('.left-item[data-changed="1"]')) return true;
-    const fields = "#kd-form input, #mar-form input, .prod-input, #saladMissingInput, .po-in, #poRecNote, .po-note, .po-cname";
+    const fields = "#kd-form input, #mar-form input, .prod-input, .prod-cooked, #saladMissingInput, .po-in, #poRecNote, .po-note, .po-cname";
     return Array.from(view.querySelectorAll(fields)).some(x => x.value !== x.defaultValue);
   }
   // The form controllers replace their fields after a successful save.
@@ -87,7 +87,7 @@ const ChefFlow = (() => {
       }
       if (before===5 && view?.querySelector("#kd-sheet .is-bar:not([hidden])") &&
           !await phConfirm("عندك مسودة صرف ما اعتمدتها. تقدر ترجع لها من «تسجيل الصرف» على نفس الجهاز.", {ok:"متابعة بدون اعتماد",cancel:"الرجوع للمسودة"})) return;
-      if (pending(active) && !await phConfirm("قد توجد تعديلات غير محفوظة. الانتقال لا يحفظها. هل تريد المتابعة؟", {ok:"انتقال",cancel:"الرجوع للحفظ"})) return;
+      if (!(steps[before][3]==="kd-branch" && target?.[3]==="kd-branch") && pending(active) && !await phConfirm("قد توجد تعديلات غير محفوظة. الانتقال لا يحفظها. هل تريد المتابعة؟", {ok:"انتقال",cancel:"الرجوع للحفظ"})) return;
       if (current !== before || !chef()) return;
     }
     const sameProduction = tab==="production" && before>=0 && steps[before][0]===tab;

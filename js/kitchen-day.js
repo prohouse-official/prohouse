@@ -28,7 +28,7 @@ const KitchenDay = (() => {
     $("orders").hidden=!access?false:mode!=="orders";
     if(!access) return;
     if(!$("body")) {
-      $("host").innerHTML='<nav class="kd-tabs"><button type="button" id="kd-tab">صرف وإنتاج المطبخ</button><button type="button" id="kd-branch">طلبية الفروع</button><button type="button" id="kd-mar">متبل الطلبات · الروضة</button></nav><div id="kd-body"></div><div id="mar-view" hidden></div>';
+      $("host").innerHTML='<nav class="kd-tabs"><button type="button" id="kd-tab">صرف وإنتاج المطبخ</button><button type="button" id="kd-branch">طلبية الفروع والطبخات</button><button type="button" id="kd-mar">متبل الطلبات · الروضة</button></nav><div id="kd-body"></div><div id="mar-view" hidden></div>';
       $("tab").onclick=()=>switchMode("day");
       $("branch").onclick=()=>switchMode("orders");
       $("mar").onclick=()=>switchMode("mar");
@@ -43,6 +43,7 @@ const KitchenDay = (() => {
     $("mar").setAttribute("aria-pressed",next==="mar");
     document.getElementById("mar-view").hidden=next!=="mar";
     if(next==="mar")PHMarinade.load();
+    if(next==="day")refreshOutput();
     $("orders").hidden=next!=="orders"; $("body").hidden=next!=="day";
   }
   async function reload(day,id="") {
@@ -134,6 +135,7 @@ const KitchenDay = (() => {
     $("fields").innerHTML=`
       <div class="kd-info"><strong>${esc(m.name)}</strong> · ${u}
       ${m.carried?"<br>خام مرحّل تلقائيًا من المطبخ "+val(m,m.carried)+" "+u:""}</div>
+      ${m.id==="PROT-chicken_breast"&&row.issued!=null&&m.unit==="جم"?'<div id="kd-output"></div>':""}
       <fieldset id="kd-form" ${page.write?"":"disabled"}>
         <div class="kd-grid">${field("issued","المنصرف من المستودع")}${field("ready","الجاهز بعد الطبخ")}${field("remaining","المتبقي الجاهز")}${field("waste","الهدر الفعلي")}</div>
         ${onOrder?`<div class="kd-info">${field("to_order","من الخام أعلاه، كم خُصص للطلبات قبل التتبيل؟")}<button type="button" id="kd-all">كل الخام للطلبات</button><p>اتركها فارغة إذا طبخت الكل. زن المتبل النيّ في «متبل الطلبات» فقط ولا تضفه للجاهز أو للخام المرحّل.</p></div>`:""}
@@ -215,11 +217,39 @@ const KitchenDay = (() => {
     }
     if($("save"))$("save").onclick=()=>save(false);
     if($("issue"))$("issue").onclick=()=>save(true);
+    refreshOutput();
   }
   function showPanel(next) {
     if(!canLeave())return;
     panel=next;selected="";dirty=false;
     if(page && $("body")) render();
   }
-  return {mount, showPanel};
+  // Show the saved dish summary only for an existing breast issue, never employee meals.
+  // Applying it changes the form only. Stock, waste and issue amounts remain untouched.
+  function refreshOutput(){
+    const box=$("output");
+    if(!box || !Array.isArray(page?.items) || typeof prodChickenOutput!=="function")return;
+    const m=current();
+    if(!m || m.id!=="PROT-chicken_breast")return;
+    const saved=prodChickenOutput(date);
+    if(!saved){
+      box.innerHTML='<p>زِن كل طبخة ووزّع حصصها في «طلبية الفروع والطبخات» لنحسب إجمالي الدجاج.</p>';
+      return;
+    }
+    const ready=val(m,saved.total), remaining=val(m,saved.left);
+    box.innerHTML='<div class="kd-info">طبخات الدجاج المحفوظة · '+ready+' كجم · المتبقي '+remaining+' كجم</div>';
+    if(!page.write || (m.row.ready===saved.total && m.row.remaining===saved.left))return;
+    const button=document.createElement("button");
+    button.type="button"; button.id="kd-use-output";button.textContent="استخدم إجمالي الطبخات";
+    button.onclick=()=>{
+      if(busy || !prodChickenOutput(date))return;
+      if((($("ready").value && $("ready").value!==ready)||($("remaining").value&&$("remaining").value!==remaining)) &&
+         !window.confirm("تختلف الكميات الحالية. استبدال الجاهز والمتبقي بإجمالي الطبخات؟"))return;
+      $("ready").value=ready;$("remaining").value=remaining;
+      $("ready").dispatchEvent(new Event("input",{bubbles:true}));
+      showToast("راجع الهدر واحفظ سجل اليوم");
+    };
+    box.appendChild(button);
+  }
+  return {mount, showPanel, refreshOutput};
 })();

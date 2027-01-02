@@ -1058,12 +1058,44 @@ const SupaEngine = (() => {
     const r = (await query(`production_checks?select=*&date=eq.${date}`)) || [];
     return r[0] || null;
   }
-  async function saveProduction(row) {
-    await query("production_checks?on_conflict=date", {
-      method: "POST",
-      headers: { "Prefer": "resolution=merge-duplicates" },
-      body: JSON.stringify(row)
-    });
+  async function saveProduction(row, expected) {
+    const insert = "production_checks?on_conflict=date";
+    if (arguments.length === 1) {
+      // طباعة الطلبية تحدّث وقت الطباعة فقط.
+      await query(insert, {
+        method: "POST",
+        headers: { "Prefer": "resolution=merge-duplicates" },
+        body: JSON.stringify(row)
+      });
+      return;
+    }
+    // expected هو آخر صف قرأناه، أو null إذا لم يُسجّل إنتاج لهذا اليوم بعد.
+    const conflict = () => new Error("تغيّر سجل الإنتاج. افتح الطلبية من جديد وراجع الكميات قبل الحفظ.");
+    if (expected !== null && expected?.date !== row.date) throw conflict();
+    const previous = Date.parse(expected?.saved_at);
+    const stamp = Date.parse(row.saved_at);
+    const saved_at = new Date(Math.max(Number.isFinite(stamp) ? stamp : Date.now(),
+      Number.isFinite(previous) ? previous + 1 : 0)).toISOString();
+    const body = JSON.stringify({ ...row, saved_at });
+    let rows;
+    if (expected === null) {
+      // محاكي المتصفح يدمج الصفوف المكررة دائمًا، حتى عند طلب تجاهلها.
+      if (window.PH_DEMO && await getProduction(row.date)) throw conflict();
+      rows = await query(insert, {
+        method: "POST", headers: { "Prefer": "resolution=ignore-duplicates,return=representation" }, body
+      });
+    } else {
+      const version = expected.saved_at == null ? "is.null" : "eq." + encodeURIComponent(expected.saved_at);
+      rows = await query(`production_checks?date=eq.${encodeURIComponent(row.date)}&saved_at=${version}`, {
+        method: "PATCH", headers: { "Prefer": "return=representation" }, body
+      });
+      if (window.PH_DEMO && !rows?.length) {
+        const stored = await getProduction(row.date);
+        if (stored?.saved_at === saved_at && JSON.stringify(stored.items) === JSON.stringify(row.items)) rows = [stored];
+      }
+    }
+    if (rows?.length !== 1 || rows[0].date !== row.date || !rows[0].items) throw conflict();
+    return rows[0];
   }
   // أصناف تكرار مع قيمها الغذائية (لكل حجم) — للملصقات
   async function getTakrarProducts() {
