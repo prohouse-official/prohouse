@@ -107,5 +107,39 @@ function setup(role = "owner", language = "ar") {
   await filtered.api.saveOpening();
   assert.equal(filtered.requests[0].p_row.lines.length, 3, "All expected count rows are saved while one is visible");
   assert.deepEqual(filtered.requests[0].p_row.lines.map(l => l.qty_base), [1000, 0, null], "Hidden zero and uncounted null remain intact");
+  // The kitchen can record a physical issue without an incoming document.
+  // Reconciliation is for the owner/accountant. A posted receipt offsets the same net issue once.
+  const pending = setup();
+  pending.now("2027-01-02T10:00:00Z");
+  pending.ctx.invScreen="stock";
+  let approved=false, balance=null;
+  pending.ctx.SupaEngine.warehouse=async()=>{
+    const data=copy(fixture);
+    if (approved) data.opening.status="approved";
+    return data;
+  };
+  pending.ctx.SupaEngine.rpc=async name=>{
+    assert.equal(name,"ph_kitchen_day");
+    return {opened:approved, items:[{id:"test-rice",name:"أرز",unit:"جم",net:3500,balance}]};
+  };
+  const reload=()=>vm.runInContext("WarehouseUI.load()",pending.ctx);
+  await reload();
+  assert.match(pending.view.innerHTML,/صافي الصرف بانتظار اعتماد الافتتاح/);
+  assert.match(pending.view.innerHTML,/3.5 كجم/);
+  approved=true;
+  await reload();
+  assert.match(pending.view.innerHTML,/صرف يحتاج مطابقة/);
+  balance=-500;
+  await reload();
+  assert.match(pending.view.innerHTML,/0.5 كجم/);
+  balance=1500;
+  await reload();
+  assert.doesNotMatch(pending.view.innerHTML,/whPendingIssues/);
+  assert.match(pending.view.innerHTML,/1.5 كجم/);
+  pending.role("chef");
+  await reload();
+  assert.equal(pending.ctx.invScreen,"receive");
+  assert.doesNotMatch(pending.view.innerHTML,/whPendingIssues|data-wh-screen="stock"|1.5 كجم/);
+  assert.match(pending.view.innerHTML,/data-wh-screen="opening"/);
   console.log("warehouse frontend checks passed; no network or production writes");
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -22,3 +22,8 @@
 #kd-host #kd-status:not(:empty){padding:9px 0;font-weight:700}
 #kd-host .kd-saved button{display:flex;justify-content:space-between;gap:8px;margin:6px 0;text-align:right}
 #kd-host .kd-saved button b{color:#116442}
+
+#kd-host .kd-views{margin:10px 0}
+#kd-host .kd-saved button span small{display:block;color:#52645c;font-size:13px;margin-top:3px}
+#kd-host .kd-saved button b{flex-shrink:0}
+#kd-host #kd-status:empty{display:none}

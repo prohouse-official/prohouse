@@ -6,8 +6,8 @@ const ChefFlow = (() => {
     ["production","المتبل قبل الطبخ","زِن المتبل النيّ قبل أي إضافة أو طبخ. اطرح وزن الوعاء وسجّل الوزن بالكيلو ووقت القياس الفعلي.","kd-mar"],
     ["leftovers","استلام المتبقي","بعد اعتماد جرد الروضة، طابق كل صنف بالميزان وحدّد ما يصلح للتشغيل. احفظ الاستلام قبل حساب المطلوب."],
     ["production","مراجعة الطلبية","راجع المطلوب لكل صنف بعد خصم المتبقي المعتمد. لا تطرحه مرة ثانية. أجّل تعبئة حصص الفروع إلى وقت التوزيع.","kd-branch"],
-    ["production","الصرف وعينة التنظيف","سجّل الصرف الفعلي مرة واحدة. إذا ظهرت عينة الأسبوع، زِن نفس الدفعة قبل التنظيف وبعده. قبل الطبخ اختر «حفظ الصرف فقط».","kd-tab"],
-    ["production","وزن الإنتاج","افتح نفس الصنف من سجل اليوم. زِن كامل الإنتاج الجديد مرة واحدة قبل التقسيم. بعد التوزيع أكمل المتبقي الجاهز والهدر الفعلي واحفظ السجل.","kd-tab"],
+    ["production","الصرف وعينة التنظيف","افتح القسم أو ابحث عن الصنف. اكتب إجمالي ما سحبته واختر «مراجعة الصرف» ثم «اعتماد الصرف». لعينة الأسبوع افتح الصنف من سجل اليوم وزِن نفس الدفعة قبل التنظيف وبعده.","kd-tab"],
+    ["production","وزن الإنتاج","افتح الصنف من سجل اليوم. تكفي حركة الصرف للمكونات مثل البهارات والزيت. زِن كامل الإنتاج الجديد مرة واحدة قبل التقسيم. بعد التوزيع أكمل المتبقي الجاهز والهدر الفعلي واحفظ السجل.","kd-tab"],
     ["production","توزيع الحصص","اكتب حصة كل فرع طلب الصنف فقط، حتى لو كان فرعًا واحدًا. طابق مجموع الحصص والباقي مع الناتج ثم اضغط «حفظ الإنتاج».","kd-branch"],
     ["salads","تجهيز السلطات","راجع التاريخ والفرع، وسجّل الجاهز والناقص من المكونات المطلوبة لكل فرع ثم احفظ القائمة."],
     ["purorder","طلب النواقص","عند الحاجة، راجع الموجود والطلبات السابقة ثم اكتب الكمية المطلوبة ووحدتها. إذا ما عندك نقص انتقل للخطوة التالية."],
@@ -82,9 +82,11 @@ const ChefFlow = (() => {
     if (before >= 0) {
       const active = steps[before][0];
       const view = byId(active+"View");
-      if (view?.querySelector("#prodSaveBtn:disabled,#leftSaveBtn:disabled,#saladSaveBtn:disabled,#attSave:disabled,#poSubmit:disabled,#kd-form:disabled #kd-save,#mar-form:disabled #mar-save")) {
+      if (document.querySelector('#kd-body[aria-busy="true"]') || view?.querySelector("#prodSaveBtn:disabled,#leftSaveBtn:disabled,#saladSaveBtn:disabled,#attSave:disabled,#poSubmit:disabled,#kd-form:disabled #kd-save,#mar-form:disabled #mar-save")) {
         showToast("انتظر انتهاء الحفظ أولًا."); return;
       }
+      if (before===5 && view?.querySelector("#kd-sheet .is-bar:not([hidden])") &&
+          !await phConfirm("عندك مسودة صرف ما اعتمدتها. تقدر ترجع لها من «تسجيل الصرف» على نفس الجهاز.", {ok:"متابعة بدون اعتماد",cancel:"الرجوع للمسودة"})) return;
       if (pending(active) && !await phConfirm("قد توجد تعديلات غير محفوظة. الانتقال لا يحفظها. هل تريد المتابعة؟", {ok:"انتقال",cancel:"الرجوع للحفظ"})) return;
       if (current !== before || !chef()) return;
     }
@@ -118,6 +120,7 @@ const ChefFlow = (() => {
       const mode = byId(target[3]);
       if (mode && mode.getAttribute("aria-pressed")!=="true") mode.click();
     }
+    if(target[3]==="kd-tab" && typeof KitchenDay!=="undefined") KitchenDay.showPanel(index===6?"saved":"issue");
     const panel = document.createElement("section");
     panel.id="cf-guide"; panel.className="cf-card"; panel.lang="ar"; panel.dir="rtl";
     panel.innerHTML=`<div class="cf-heading"><strong>${target[1]}</strong><small>خطوة ${at+1} من ${list.length}</small></div>

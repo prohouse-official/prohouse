@@ -13,14 +13,14 @@ const KitchenDay = (() => {
     return Number(n);
   };
   const rpc=(date,change=null)=>SupaEngine.rpc("ph_kitchen_day",{p_day:date,p_change:change});
-  let seq=0, activeUser, date, page, selected="",dirty=false,busy=false, mode="day";
+  let seq=0, activeUser, date, page, selected="",dirty=false,busy=false, mode="day", panel="issue";
   const $=id=>document.getElementById("kd-"+id);
   const current=()=>page?.items.find(m=>m.id===selected);
   const canLeave=()=>!busy && (!dirty || window.confirm("عندك كميات غير محفوظة. تتركها بدون حفظ؟"));
   function mount() {
     const user=Auth.getEmployee()?.id;
     if (user!==activeUser) {
-      PHMarinade.reset();activeUser=user; seq++; selected=""; page=null; dirty=false; busy=false; date=today();mode="day";
+      PHMarinade.reset();activeUser=user; seq++; selected=""; page=null; dirty=false; busy=false; date=today();mode="day";panel="issue";
       $("host").innerHTML="";
     }
     const access=["owner","chef","accountant"].includes(Auth.role());
@@ -48,7 +48,7 @@ const KitchenDay = (() => {
   async function reload(day,id="") {
     const ticket=++seq;
     dirty=false; page=null; date=day;
-    $("body").innerHTML='<p role="status">جاري تحميل رصيد المطبخ…</p>';
+    $("body").innerHTML='<p role="status">جاري تحميل الأصناف وسجل اليوم…</p>';
     try {
       const result=await rpc(day);
       if(ticket!==seq) return;
@@ -61,53 +61,78 @@ const KitchenDay = (() => {
   }
   function render(message="") {
     const friday=new Date(date+"T12:00:00Z").getUTCDay()===5;
-    const list=page.items.filter(m=>m.balance>0 || m.row || m.carried>0);
+    const list=page.items;
     const saved=list.filter(m=>m.row);
-    if(!list.some(m=>m.id===selected)) selected="";
+    const needsCook=m=>(m.target || IssueGroups.group(m)==="الكربوهيدرات") && m.row.ready==null &&
+      m.row.issued+m.carried>(m.row.returned||0)+(m.row.held||0)+(m.row.to_order||0);
+    saved.sort((a,b)=>Number(!!needsCook(b))-Number(!!needsCook(a)));
+    const detail=!!selected && list.some(m=>m.id===selected);
+    if(!detail) selected="";
     $("body").innerHTML=`
-      <div class="kd-top"><label>تاريخ الطبخ<input type="date" id="kd-day" value="${esc(date)}" max="${today()}"></label>
-      <button type="button" id="kd-refresh">تحديث الرصيد</button></div>
-      ${friday?'<p class="kd-info"><strong>الجمعة يوم بلا طبخ</strong><br>لا يلزم تسجيل إنتاج أو أصفار. سجّل المشتريات من «المخزون» ثم «استلام بضاعة».</p>':""}
-      ${!page.opened?'<p class="kd-info">بانتظار اعتماد الجرد الافتتاحي. تظهر هنا الأصناف ذات الرصيد بعد الاعتماد، ويمكنك فتح طلبية الفروع الآن.</p>':
-      !list.length?'<p>لا توجد أصناف متاحة للصرف لهذا التاريخ.</p>':
-      `${friday?'<button type="button" id="kd-exception" aria-expanded="false">عرض حركات المطبخ عند الحاجة</button>':""}
-      <div id="kd-daily" ${friday?"hidden":""}><label>الصنف<input type="search" id="kd-search" placeholder="ابحث باسم الصنف" autocomplete="off"></label>
-      <select id="kd-item" aria-label="اختر الصنف"></select>
-      <div id="kd-fields"></div>
+      <div class="kd-top"><label>تاريخ الطبخ<input type="date" id="kd-day" value="${esc(date)}" min="2027-01-01" max="${today()}"></label>
+      <button type="button" id="kd-refresh">تحديث السجل</button></div>
       <div id="kd-status" role="status">${esc(message)}</div>
-      <div class="kd-saved">${saved.length?`<h3>سجل اليوم · ${saved.length}</h3>`:""}
-       ${saved.map(m=>`<button type="button" data-material="${esc(m.id)}"><span>${esc(m.name)}</span><b>${m.row.ready!=null?"جاهز "+val(m,m.row.ready)+" "+esc(unit(m)):m.row.to_order>0&&m.row.raw_used===m.row.to_order?"للطلبات":m.target&&!friday?"أكمل الإنتاج":"صرف فقط"}</b></button>`).join("")}</div></div>`}`;
+      ${friday?'<p class="kd-info"><strong>الجمعة يوم بلا طبخ</strong><br>لا يلزم تسجيل إنتاج أو أصفار.</p>':""}
+      ${!list.length?'<p>لا توجد أصناف متاحة للصرف لهذا التاريخ.</p>':
+      `${friday?'<button type="button" id="kd-exception" aria-expanded="false">عرض حركات المطبخ عند الحاجة</button>':""}
+      <div id="kd-daily" ${friday?"hidden":""}>
+        <div class="kd-grid kd-views">
+          <button type="button" id="kd-sheet-tab" aria-pressed="${!detail&&panel==="issue"}">تسجيل الصرف</button>
+          <button type="button" id="kd-saved-tab" aria-pressed="${!detail&&panel==="saved"}">سجل اليوم · ${saved.length}</button>
+        </div>
+        <div id="kd-sheet" ${detail||panel!=="issue"?"hidden":""}></div>
+        <div class="kd-saved" ${detail||panel!=="saved"?"hidden":""}>
+          ${!saved.length?'<p>لا يوجد صرف مسجّل لهذا اليوم. افتح «تسجيل الصرف» وراجع المسودة ثم اعتمدها.</p>':""}
+          ${saved.map(m=>`<button type="button" data-material="${esc(m.id)}"><span>${esc(m.name)}<small>صُرف ${val(m,m.row.issued)} ${esc(unit(m))}</small></span><b>${m.row.ready!=null?"جاهز "+val(m,m.row.ready)+" "+esc(unit(m)):m.row.to_order>0&&m.row.raw_used===m.row.to_order?"للطلبات":needsCook(m)&&!friday?"أكمل الإنتاج":"صرف فقط"}</b></button>`).join("")}
+        </div>
+        <div id="kd-fields"></div>
+      </div>`}`;
     $("day").onchange=e=>{
       if(!e.target.value || e.target.value>today() || !canLeave()) {e.target.value=date;return;}
       reload(e.target.value);
     };
     $("refresh").onclick=()=>{ if(canLeave()) reload(date,selected); };
-    if(!$("item"))return;
+    if(!$("daily"))return;
     if($("exception")) {
       const toggle=$("exception");
       const open=on=>{ $("daily").hidden=!on;toggle.setAttribute("aria-expanded",String(on)); };
-      open(Boolean(selected || message || saved.length));
       toggle.onclick=()=>open($("daily").hidden);
+      open(!!selected || !!message || !!saved.length || panel==="saved");
     }
     const choose=id=>{
-      if(id===selected){$("search").value="";options();return;}
-      if(!canLeave()){ $("search").value="";options();return; }
+      if(!canLeave())return;
       selected=id;dirty=false;render();
+      $("host").scrollIntoView({block:"start"});
     };
-    function options(){
-      const term=$("search").value.trim().replace(/[أإآ]/g,"ا").toLowerCase();
-      const match=list.filter(m=>m.name.replace(/[أإآ]/g,"ا").toLowerCase().includes(term));
-      $("item").innerHTML='<option value="">'+(match.length?"اختر الصنف":"لا توجد نتائج")+'</option>'+match.map(m=>`<option value="${esc(m.id)}">${esc(m.name)} · ${val(m,m.balance)} ${esc(unit(m))}</option>`).join("");
-      $("item").value=match.some(m=>m.id===selected)?selected:"";
-    }
-    options();$("search").oninput=()=>{options();};$("item").onchange=e=>choose(e.target.value);
-    $("body").querySelectorAll("[data-material]").forEach(b=>b.onclick=()=>{choose(b.dataset.material);$("host").scrollIntoView({block:"start"});});
+    $("sheet-tab").onclick=()=>showPanel("issue");
+    $("saved-tab").onclick=()=>showPanel("saved");
+    $("body").querySelectorAll("[data-material]").forEach(b=>b.onclick=()=>choose(b.dataset.material));
+    if(!detail && panel==="issue") IssueSheet.mount($("sheet"),{
+      page, user:activeUser, onOpen:choose,
+      async onSubmit(issues){
+        if(busy || !page.write) throw Error("تعذّر حفظ الصرف الآن.");
+        const ticket=seq;
+        busy=true;
+        $("body").setAttribute("aria-busy","true");
+        try {
+          const result=await rpc(date,{issues});
+          if(ticket!==seq)return;
+          if(!result?.issue_sheet || !issues.every(i=>result.items.some(m=>m.id===i.material_id && m.row?.issued===i.issued && m.row.revision===i.revision+1)))
+            throw Error("تعذّر تأكيد الحفظ. حدّث السجل قبل إعادة المحاولة.");
+          page=result;selected="";panel="saved";
+          render("✓ تم حفظ الصرف في سجل اليوم · "+issues.length+" صنف");
+          $("host").scrollIntoView({block:"start"});
+        } finally {
+          if(ticket===seq){ busy=false; $("body").removeAttribute("aria-busy"); }
+        }
+      }
+    });
     const m=current(); if(!m)return;
     const row=m.row||{}, f=factor(m), u=esc(unit(m)), own=row.sample_before!=null;
     const onOrder=["PROT-salmon","PROT-fish_fillet","PROT-beef_fillet","PROT-beef_striploin","PROT-beef_forequarter","PROT-beef_brisket"].includes(m.id);
     const field=(key,label)=>`<label>${label}<input id="kd-${key}" type="text" inputmode="decimal" dir="ltr" placeholder="${u}" autocomplete="off" value="${val(m,row[key])}"></label>`;
     $("fields").innerHTML=`
-      <div class="kd-info"><strong>${esc(m.name)}</strong> · رصيد المستودع ${val(m,m.balance)} ${u}
+      <div class="kd-info"><strong>${esc(m.name)}</strong> · ${u}
       ${m.carried?"<br>خام مرحّل تلقائيًا من المطبخ "+val(m,m.carried)+" "+u:""}</div>
       <fieldset id="kd-form" ${page.write?"":"disabled"}>
         <div class="kd-grid">${field("issued","المنصرف من المستودع")}${field("ready","الجاهز بعد الطبخ")}${field("remaining","المتبقي الجاهز")}${field("waste","الهدر الفعلي")}</div>
@@ -191,5 +216,10 @@ const KitchenDay = (() => {
     if($("save"))$("save").onclick=()=>save(false);
     if($("issue"))$("issue").onclick=()=>save(true);
   }
-  return {mount};
+  function showPanel(next) {
+    if(!canLeave())return;
+    panel=next;selected="";dirty=false;
+    if(page && $("body")) render();
+  }
+  return {mount, showPanel};
 })();

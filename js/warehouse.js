@@ -136,7 +136,7 @@ const WarehouseUI = (() => {
     }
   }
   function navigation() {
-    return `<div class="wh-nav" role="tablist" aria-label="${esc(text("title"))}">${["stock", "receive", "opening", "purchases"].map(k =>
+    return `<div class="wh-nav" role="tablist" aria-label="${esc(text("title"))}">${["stock", "receive", "opening", "purchases"].filter(k=>k!=="stock" || Auth.role()!=="chef").map(k =>
       `<button type="button" role="tab" aria-selected="${invScreen === k}" class="pur-chip ${invScreen === k ? "active" : ""}" data-wh-screen="${k}">${esc(text(k))}</button>`).join("")}</div>`;
   }
   function bindNavigation(view) {
@@ -144,6 +144,7 @@ const WarehouseUI = (() => {
   }
   async function load() {
     const view = document.getElementById("inventoryView"); if (!view) return;
+    if (Auth.role()==="chef" && invScreen==="stock") invScreen="receive";
     if (!state.asOf) state.asOf = today();
     const seq = ++state.sequence;
     view.innerHTML = navigation() + `<div class="loader">${esc(text("loading"))}</div>`;
@@ -152,12 +153,20 @@ const WarehouseUI = (() => {
       const data = await SupaEngine.warehouse({ action: "overview", p_location: LOCATION, p_as_of: state.asOf });
       if (seq !== state.sequence || invScreen === "purchases") return;
       if (data.schema_version !== 1 || !data.permissions?.can_read) throw new Error(text("unavailable"));
-      if (invScreen === "stock" && data.opening?.status === "approved" && state.asOf >= CUTOVER) {
+      if (invScreen === "stock" && Auth.role()!=="chef" && state.asOf >= CUTOVER) {
         const sheet = await SupaEngine.rpc("ph_kitchen_day", {p_day:state.asOf});
         if (seq !== state.sequence || invScreen !== "stock") return;
-        if (!sheet.opened) throw new Error(text("unavailable"));
-        const balance = new Map(sheet.items.map(m=>[m.id,m.balance]));
-        for (const row of data.balances) if (balance.has(row.material_id) && row.qty_base!=null) row.qty_base=balance.get(row.material_id);
+        const ready = data.opening?.status==="approved";
+        if (ready !== !!sheet.opened) throw new Error("تغيرت حالة الافتتاح، حدّث السجل.");
+        const balances = new Map((data.balances || []).map(row=>[row.material_id,row]));
+        data.pendingIssues=[];
+        for (const item of sheet.items) {
+          if (ready && item.balance!=null) balances.set(item.id,{material_id:item.id,base_unit:item.unit,qty_base:item.balance});
+          // Derived only from the signed net quantity as of the chosen day. No synthetic receipt or invoice.
+          const gap = ready && item.balance!=null ? -item.balance : item.net;
+          if (gap>0) data.pendingIssues.push({id:item.id, name:item.name, unit:item.unit, gap});
+        }
+        data.balances = Array.from(balances.values());
       }
       state.data = data; state.error = ""; state.cacheConflict = false;
       if (!state.openingDirty) state.opening = openingDraft(data.opening);
@@ -184,12 +193,23 @@ const WarehouseUI = (() => {
     const warnings = state.data.catalog_warnings || [];
     return unresolved.length || warnings.length ? `<div class="wh-message warn"><details><summary style="min-height:44px;cursor:pointer"><strong>${esc(text("reviewCatalog"))}: ${unresolved.length + warnings.length}</strong></summary><p>${unresolved.map(m => esc(m.name)).join(" · ")}</p>${warnings.map(w => `<p>${esc(typeof w === "string" ? w : w.message || w.name || w.id || "")}</p>`).join("")}</details><p>${esc(text("catalog"))}</p></div>` : "";
   }
+  function pendingHtml(ready) {
+    const rows=state.data.pendingIssues || [];
+    if (!rows.length || Auth.role()==="chef") return "";
+    return `<div class="wh-message warn" dir="rtl" id="whPendingIssues">
+      <strong>${ready?"صرف يحتاج مطابقة":"صافي الصرف بانتظار اعتماد الافتتاح"} · ${rows.length} صنف</strong>
+      <p>${ready?"راجع الاستلامات والفواتير بتاريخ التوريد. الكميات أدناه تزيد عن الرصيد المسجّل وقد يكون الوارد متأخرًا.":"سُجّل الصرف الفعلي. تتضح الفروقات بعد اعتماد الجرد الافتتاحي والاستلامات."}</p>
+      <details><summary>عرض الكميات حتى ${esc(state.asOf)}</summary>
+        ${rows.map(r=>`<div class="wh-stock-row"><span>${esc(r.name)}</span><b>${esc(quantity(r.gap,{base_unit:r.unit}))}</b></div>`).join("")}
+      </details></div>`;
+  }
   function stockHtml() {
+    if (Auth.role()==="chef") return "";
     const ready = state.data.opening?.status === "approved" && state.asOf >= CUTOVER;
     const balances = new Map((state.data.balances || []).map(b => [b.material_id, b]));
     const q = state.query.trim().toLowerCase();
     const rows = materials().filter(m => (!q || `${m.name} ${m.category}`.toLowerCase().includes(q)) && (!state.group || groupOf(m) === state.group));
-    return `<div class="cust-owner"><div class="wh-message ${ready ? "" : "warn"}">${esc(text(ready ? "scope" : "noOpening"))}</div>
+    return `<div class="cust-owner">${pendingHtml(ready)}<div class="wh-message ${ready ? "" : "warn"}">${esc(text(ready ? "scope" : "noOpening"))}</div>
       <div class="wh-filters">${field(text("asOf"), `<input type="date" id="whAsOf" max="${today()}" value="${esc(state.asOf)}">`)}
       ${field(text("search"), `<input type="search" id="whSearch" value="${esc(state.query)}">`)}
       ${field(text("category"), `<select id="whGroup"><option value="">${esc(text("allCategories"))}</option>${["raw", "packaging", "cleaning"].map(k => `<option value="${k}" ${state.group === k ? "selected" : ""}>${esc(text(k))}</option>`).join("")}</select>`)}</div>
