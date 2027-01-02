@@ -182,6 +182,7 @@ function setActiveTab(tab) {
   if (tab === "users") { renderUsersView(); }
   if (tab === "audit") { renderAuditView(); }
   if (tab === "checklist") { renderChecklistView(); }
+  ChefFlow.onTab(tab);
   if (tab === "report") {
     const rt = document.getElementById("reportType");
     if (typeof applyReportRoleView === "function" && applyReportRoleView()) return;
@@ -503,11 +504,13 @@ async function startApp() {
   const params = new URLSearchParams(location.search);
   const wantedTab = params.get("tab");
   if (wantedTab) {
+    Handover.restore(params);
     params.delete("tab");
     history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : "") + location.hash);
   }
   const startTab = wantedTab || (place && place.tab) || "dashboard";
   setActiveTab(tabAllowed(startTab) ? startTab : "dashboard");
+  Handover.watch();
   if (place && !wantedTab && startTab === "report") restoreReportPlace(place);
   if (place && !wantedTab && place.scroll > 0) {
     // منستنى الشاشة تتعبّى قبل ما نرجع لنفس مكان السكرول

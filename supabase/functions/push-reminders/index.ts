@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
   if (cfgErr || !cfg?.privateKey) return json({ error: "push is not configured" }, 500);
   webpush.setVapidDetails("https://prohouse-ashen.vercel.app", VAPID_PUBLIC_KEY, cfg.privateKey);
 
-  let body: { test?: string } = {};
+  let body: { test?: string; closingDay?: string } = {};
   try { body = await req.json(); } catch { /* cron sends {} */ }
 
   let jobs: { endpoint: string; p256dh: string; auth: string; title: string; body: string; tag: string; url?: string; outboxId?: number }[] = [];
@@ -29,12 +29,27 @@ Deno.serve(async (req) => {
     if (!data) return json({ error: "this phone is not registered" }, 404);
     jobs = [{ ...data, title: "🔔 برو هاوس", body: "التنبيهات شغّالة على هالجوال ✅", tag: "test" }];
   } else {
-    const { data, error } = await supa.rpc("push_due_reminders");
-    if (error) return json({ error: error.message }, 500);
-    jobs = data || [];
-    // رسائل مباشرة لموظف معيّن (جدول push_outbox)
-    const { data: outbox } = await supa.from("push_outbox").select("id, employee_id, title, body, url").is("sent_at", null).limit(50);
+    // An approval wakeup only dispatches committed notifications for this closing day.
+    // Keep ordinary scheduled reminders on the existing cron path.
+    const closing = body.closingDay;
+    if (closing !== undefined && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(closing))
+      return json({ error: "invalid closing date" },400);
+    if (!closing) {
+      const { data, error } = await supa.rpc("push_due_reminders");
+      if (error) return json({ error: error.message }, 500);
+      jobs = data || [];
+    }
+    let queue = supa.from("push_outbox").select("id, employee_id, title, body, url").is("sent_at", null);
+    if (closing) queue = queue.eq("url", "./?tab=leftovers&leftDate=" + closing);
+    const { data: outbox, error: queueError } = await queue.limit(50);
+    if (queueError && closing) return json({ error: "notification queue unavailable" },500);
     for (const m of outbox || []) {
+      // Avoid duplicate push when cron and the immediate wakeup overlap.
+      if (m.url?.startsWith("./?tab=leftovers&leftDate=")) {
+        const {data: taken} = await supa.from("push_outbox").update({sent_at:new Date().toISOString(), result:"sending"})
+          .eq("id",m.id).is("sent_at",null).select("id");
+        if (!taken?.length) continue;
+      }
       const { data: subs } = await supa.from("push_subscriptions").select("endpoint,p256dh,auth").eq("employee_id", m.employee_id);
       if (!subs || !subs.length) { await supa.from("push_outbox").update({ sent_at: new Date().toISOString(), result: "no phone" }).eq("id", m.id); continue; }
       subs.forEach((sub) => jobs.push({ ...sub, title: m.title, body: m.body, tag: "msg:" + m.id, url: m.url, outboxId: m.id }));

@@ -49,6 +49,10 @@ const SupaEngine = (() => {
   async function query(endpoint, options = {}) {
     const method = String(options.method || "GET").toUpperCase();
     if (method !== "GET" && !endpoint.startsWith("rpc/")) assertWritable();
+    if (method === "GET" && endpoint.startsWith("daily_entries?") && !window.PH_DEMO &&
+        typeof Auth !== "undefined" && ["chef","kitchen"].includes(Auth.role())) {
+      endpoint = endpoint.replace("daily_entries?", "ph_kitchen_entries?");
+    }
     const url = SUPABASE_URL + "/rest/v1/" + endpoint;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
@@ -406,7 +410,7 @@ const SupaEngine = (() => {
         const idList = remIds.map(id => `"${encodeURIComponent(id)}"`).join(",");
         let rows = [];
         try { rows = (await query(`daily_entries?select=item_id,received,cook_name,remaining&${day}&item_id=in.(${idList})`)) || []; }
-        catch (e) { console.warn("read removed rows error:", e); }
+        catch (e) { if (payload.finalizing) throw e; console.warn("read removed rows error:", e); }
         const finished = rows.filter(r => Number(r.received) > 0).map(r => r.item_id);
         const finishedSet = new Set(finished);
         const q = (ids) => ids.map(id => `"${encodeURIComponent(id)}"`).join(",");
@@ -414,24 +418,24 @@ const SupaEngine = (() => {
           await query(`daily_entries?${day}&item_id=in.(${q(finished)})`, {
             method: "PATCH",
             body: JSON.stringify({ remaining: 0, remaining_weight: 0, remaining_sauce: null, saved_at: new Date().toISOString() })
-          }).catch(e => console.warn("finished=0 error:", e));
+          }).catch(e => { if(payload.finalizing) throw e; console.warn("finished=0 error:", e); });
         }
         remIds = remIds.filter(id => !finishedSet.has(id));
         if (remIds.length) {
           await query(`daily_entries?${day}&item_id=in.(${q(remIds)})`, {
             method: "PATCH",
             body: JSON.stringify({ remaining: null, remaining_weight: null, remaining_sauce: null, remaining_notes: null })
-          }).catch(e => console.warn("clear remaining error:", e));
+          }).catch(e => { if(payload.finalizing) throw e; console.warn("clear remaining error:", e); });
           // صف ما فيه استلام ولا اسم طبخة ما إله لزوم
           const empty = rows.filter(r => remIds.includes(r.item_id) && !(Number(r.received) > 0) && !String(r.cook_name || "").trim()).map(r => r.item_id);
-          if (empty.length) await query(`daily_entries?${day}&item_id=in.(${q(empty)})`, { method: "DELETE" }).catch(e => console.warn("delete empty rows error:", e));
+          if (empty.length) await query(`daily_entries?${day}&item_id=in.(${q(empty)})`, { method: "DELETE" }).catch(e => { if(payload.finalizing) throw e; console.warn("delete empty rows error:", e); });
         }
       }
       await query("day_meta", {
         method: "POST",
         headers: { "Prefer": "resolution=merge-duplicates" },
         body: JSON.stringify({ date, branch, remaining_removed_item_ids: remIds, updated_at: new Date().toISOString() })
-      }).catch(e => console.warn("saveRemainingReport day_meta error:", e));
+      }).catch(e => { if(payload.finalizing) throw e; console.warn("saveRemainingReport day_meta error:", e); });
     }
 
     if (items && items.length) {
@@ -442,7 +446,7 @@ const SupaEngine = (() => {
         item_id: it.itemId,
         item_name: it.itemName || "",
         unit: it.unit || "",
-        remaining: numOrNull(it.remainingWeight || it.remaining),
+        remaining: numOrNull(it.remainingWeight) ?? numOrNull(it.remaining),
         remaining_weight: numOrNull(it.remainingWeight),
         remaining_sauce: numOrNull(it.remainingSauce),
         remaining_notes: it.notes || null, // ملاحظة المتبقي بخانتها — ما بتلمس ملاحظة الاستلام

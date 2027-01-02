@@ -2,7 +2,7 @@
 // فريق الشيف بيكتب الكمية اللي انتجها من كل صنف، والشاشة بتطابقها مع مجموع طلبية الفروع لنفس اليوم.
 // صف واحد لكل يوم بجدول production_checks: items = { "الفئة|الصنف": { فرع: الكمية المنتجة } }.
 
-let prodDate = new Date().getHours() >= 12 ? addDaysStr(todayStr(), 1) : todayStr();
+let prodDate = Handover.orderDay();
 let prodLoadSeq = 0;
 let prodLines = [];   // [{ key, itemId, name, category, unit, ordered, perBranch: {فرع: كمية} }]
 let prodSaved = null; // صف production_checks
@@ -42,7 +42,7 @@ const prodVal = (items, key, b) => { const v = items[key]; return v && typeof v 
 const prodLineDone = (items, l) => Object.keys(l.perBranch).every(b => { const v = prodVal(items, l.key, b); return v !== undefined && v !== ""; });
 
 // يوم الطلبية الافتراضي: الشيف بيشتغل على طلبية بكرا (بعد نص الليل صارت طلبية اليوم)
-const prodDefaultDate = () => (new Date().getHours() >= 12 ? addDaysStr(todayStr(), 1) : todayStr());
+const prodDefaultDate = Handover.orderDay;
 
 // ملخص اليوم للرئيسية: كم صنف انسجّل إنتاجه من كم، والطباعة
 async function productionStatus(date) {
@@ -59,6 +59,7 @@ async function markProductionPrinted(date) {
   } catch (e) { /* الطباعة أهم من التسجيل */ }
 }
 
+let prodAwaitingCount = false;
 let prodDatePicked = false; // اختار يوم بإيده؟ وإلا منمشي مع الساعة (التطبيق ممكن يضل مفتوح ليوم تاني)
 async function loadProductionView() {
   KitchenDay.mount();
@@ -71,6 +72,7 @@ async function loadProductionView() {
     const [lines, saved, left] = await Promise.all([prodOrderLines(prodDate), SupaEngine.getProduction(prodDate),
       typeof leftoverForProduction === "function" ? leftoverForProduction(prodDate) : []]);
     if (seq !== prodLoadSeq) return;
+    prodAwaitingCount = !!left.awaitingApproval;
     prodLeft = {};
     left.filter(x => isWeightUnit(x.unit)).forEach(x => {
       const k = prodReuseKey(x,x.branch);
@@ -122,7 +124,7 @@ function renderProductionView() {
         <div class="field"><label>طلبية يوم</label><input type="date" id="prodDateInput" value="${prodDate}"></div>
         <div class="field"><label>الملخص</label><div class="readonly-field" id="prodSummary">${done}/${prodLines.length} صنف</div></div>
       </div>
-      ${prodDate>="2027-01-02"?'<div class="att-now">للروضة، احفظ استلام المتبقي أولًا. يُخصم من الطلب الموزون ما خصصته للتشغيل لنفس الصنف فقط. سجّل الإنتاج الجديد وحده.</div>':""}
+      ${prodAwaitingCount ? '<div class="att-now">بانتظار اعتماد جرد الروضة. المطلوب المعروض قبل خصم المتبقي.</div>' : prodDate>="2027-01-02"?'<div class="att-now">للروضة، احفظ استلام المتبقي أولًا. يُخصم من الطلب الموزون ما خصصته للتشغيل لنفس الصنف فقط. سجّل الإنتاج الجديد وحده.</div>':""}
       ${prodSaved && prodSaved.printed_at ? `<div class="att-now">🖨 انطبعت الطلبية ${new Date(prodSaved.printed_at).toLocaleTimeString(phLocale(), { hour: "2-digit", minute: "2-digit" })}</div>` : ""}
       ${tabAllowed("report") ? `<button type="button" class="btn btn-ghost att-small" id="prodPrintBtn">🖨 اطبع طلبية الفروع</button>` : ""}
     </div>

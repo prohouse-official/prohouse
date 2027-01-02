@@ -5,6 +5,9 @@ let currentRemainingBranch = "";
 let currentRemainingData = {}; // itemId -> { remaining, remainingWeight, remainingSauce, notes }
 let currentRemainingMeta = { isClosed: false, closedBy: "", closedAt: "" };
 let isRemainingSaving = false;
+let closingNow = false;
+let rawdahApproval = null;
+const managedClose = () => currentRemainingBranch==="الروضة" && Handover.applies(currentRemainingDate);
 let remainingActiveFilter = "all"; // 'all', 'uncounted', 'protein', 'sauce', 'variance'
 let remainingCollapsed = {};
 let currentRemainingExtraItems = [];
@@ -26,7 +29,7 @@ function remainingSnapshot(d) {
 
 const remainingAutosave = createAutosaver({
   collect() {
-    if (!remainingDataKey) return null;
+    if (!remainingDataKey || closingNow || Auth.isViewOnlyEntry() || currentRemainingMeta.isClosed) return null;
     const { date, branch } = remainingDataKey;
     const blank = (v) => v === "" || v === null || v === undefined;
     const items = [];
@@ -37,7 +40,7 @@ const remainingAutosave = createAutosaver({
       const base = remainingBaseline[it.id] || remainingSnapshot(null);
       if (JSON.stringify(now) === JSON.stringify(base)) return;
       items.push({ itemId: it.id, itemName: it.name, unit: it.unit || "جرام", category: it.category || "عام", isCustom: !!it.isCustom,
-        remaining: d.remainingWeight || d.remaining || "", remainingWeight: d.remainingWeight || "", remainingSauce: d.remainingSauce || "",
+        remaining: (d.remainingWeight === "" ? d.remaining : d.remainingWeight) ?? "", remainingWeight: d.remainingWeight ?? "", remainingSauce: d.remainingSauce ?? "",
         isSauce: !!d.isSauce, notes: d.notes || "", _snapshot: now });
     });
     return {
@@ -263,6 +266,17 @@ async function loadRemainingData(date, branch) {
   if (view) view.innerHTML = '<div class="loader"><div class="spinner"></div> جاري تجميع تقرير المتبقي والجرد والانحراف…</div>';
 
   try {
+    rawdahApproval = null;
+    if (Handover.applies(currentRemainingDate) && (managedClose() || Handover.kitchen())) {
+      const state = await Handover.status(currentRemainingDate);
+      if (seq !== remainingLoadSeq) return;
+      rawdahApproval = state;
+      if (Handover.kitchen() && !state.approved) {
+        currentRemainingData={}; cachedReceivingDataForRemaining=null;
+        view.innerHTML=Handover.pendingHTML(currentRemainingDate);
+        return;
+      }
+    }
     await Items.load();
     if (seq !== remainingLoadSeq) return;
 
@@ -310,13 +324,15 @@ async function loadRemainingData(date, branch) {
       currentRemainingData[id] = { remaining: "0", remainingWeight: "0", remainingSauce: "", isSauce: false, notes: (d && d.notes) || "" };
       finishedFix = true;
     });
+    if (managedClose() && rawdahApproval?.approved) currentRemainingMeta.isClosed=true;
     remainingDataKey = { date: currentRemainingDate, branch: currentRemainingBranch };
     if (finishedFix && !(currentRemainingMeta && currentRemainingMeta.isClosed) && !Auth.isViewOnlyEntry()) remainingAutosave.schedule();
 
     renderRemainingView(cachedReceivingDataForRemaining, cachedSalesDataForRemaining);
   } catch (err) {
     console.error("loadRemainingData error:", err);
-    renderRemainingView(null, null);
+    if (seq !== remainingLoadSeq) return;
+    if (view) view.innerHTML='<div class="empty-state">تعذر تحميل الجرد. أعد فتح الشاشة للتحديث.</div>';
   }
 }
 // أقسام ما لها مبيعات نقارن فيها (كارب، أطباق جانبية، حلويات): نعرض المستخدم بس، مو «عجز»
@@ -432,7 +448,9 @@ function renderRemainingView(receivingData, salesData) {
   cachedSalesDataForRemaining = salesData || cachedSalesDataForRemaining;
 
   const items = getAllRemainingActiveItems(cachedReceivingDataForRemaining);
-  const isClosed = !!currentRemainingMeta.isClosed;
+  const isClosed = !!currentRemainingMeta.isClosed || Auth.isViewOnlyEntry();
+  const saveButton=document.getElementById("remainingSaveBtn");
+  if(saveButton) saveButton.hidden=!!(managedClose() && isClosed);
 
   const receivingMap = {};
   if (receivingData && receivingData.items) {
@@ -512,14 +530,14 @@ function renderRemainingView(receivingData, salesData) {
             </select>
           `}
           ${isClosed ? `
-            <span class="badge danger" style="font-size:13px;padding:8px 14px;">🔒 اليوم مغلق ومقتنع</span>
-          ` : `
-            <button class="btn gold rem-close-btn" onclick="closeOperationalDay()" style="min-height:38px;padding:6px 14px;">🔒 إغلاق اليوم</button>
+            <span class="badge danger" style="font-size:13px;padding:8px 14px;">${currentRemainingMeta.isClosed?"🔒 تم اعتماد الجرد":"للعرض فقط"}</span>
+          ` : managedClose() && !rawdahApproval?.canApprove ? "" : `
+            <button class="btn gold rem-close-btn" onclick="closeOperationalDay()" style="min-height:38px;padding:6px 14px;">🔒 ${managedClose() ? "إغلاق اليوم واعتماد الجرد" : "إغلاق اليوم"}</button>
           `}
         </div>
       </div>
 
-      ${currentRemainingBranch==="الروضة" && currentRemainingDate>="2027-01-01" ? '<div class="att-now">سجّل ما بقي من الجاهز لكل صنف. اكتب صفرًا إذا نفد. يرى الشيف الكميات في «المستلم المتبقي». المتبل النيّ يزنه الشيف وحده.</div>' : ""}
+      ${managedClose() && !isClosed && rawdahApproval?.canApprove ? '<div class="att-now">سجّل ما بقي من الجاهز لكل صنف. اكتب صفرًا إذا نفد. لإرسال المتبقي للشيف اضغط «إغلاق اليوم واعتماد الجرد» بعد اكتمال العدّ. الحفظ وحده لا يرسل الجرد. المتبل النيّ يزنه الشيف وحده.</div>' : ""}
       <div class="rem-stats-row">
         <div class="rem-stat-pill">
           <span class="rem-stat-num">${countedItemsCount}/${totalItemsCount}</span>
@@ -657,7 +675,7 @@ function renderRemainingView(receivingData, salesData) {
               <div class="rem-inline-actions">
                 <button type="button" class="rem-waste-btn ${remainingWasteFor(it.id) ? 'has-waste' : ''}" ${isClosed ? 'disabled' : ''} onclick="openRemainingWaste('${it.id}')" title="تسجيل هدر">🗑${remainingWasteFor(it.id) ? ` ${Math.round(remainingWasteFor(it.id))}` : ''}</button>
                 <button type="button" class="rem-mini-note-btn ${remData.notes ? 'has-notes' : ''}" onclick="toggleRemainingNote('${it.id}')" title="ملاحظة">📝</button>
-                <button type="button" class="rec-btn-remove" onclick="onRemoveRemainingItem('${it.id}', this.dataset.name)" data-name="${escHtml(it.name)}" title="استبعاد الصنف">✕</button>
+                <button type="button" ${isClosed?"disabled":""} class="rec-btn-remove" onclick="onRemoveRemainingItem('${it.id}', this.dataset.name)" data-name="${escHtml(it.name)}" title="استبعاد الصنف">✕</button>
               </div>
 
             <!-- خانات الإدخال المدمجة بصف واحد -->
@@ -1134,9 +1152,9 @@ function saveRemainingLocalDebounced() {
         unit: it.unit || "جرام",
         category: it.category || "عام",
         isCustom: !!it.isCustom,
-        remaining: data.remainingWeight || data.remaining || "",
-        remainingWeight: data.remainingWeight || "",
-        remainingSauce: data.remainingSauce || "",
+        remaining: (data.remainingWeight === "" ? data.remaining : data.remainingWeight) ?? "",
+        remainingWeight: data.remainingWeight ?? "",
+        remainingSauce: data.remainingSauce ?? "",
         isSauce: !!data.isSauce,
         notes: data.notes || ""
       });
@@ -1160,7 +1178,8 @@ function updateSaveBarRemainingStatus() {
   }
 }
 
-async function saveRemainingReportData() {
+async function saveRemainingReportData(finalizing=false) {
+  if (Auth.isViewOnlyEntry() || (managedClose() && currentRemainingMeta.isClosed) || (closingNow && !finalizing)) return;
   if (isRemainingSaving) return;
   // منحفظ على اليوم والفرع المحمّلين فعلاً — إذا الشاشة لسا عم تحمّل يوم تاني ما منحفظ
   if (!remainingDataKey) { showToast("⏳ لحظة، الشاشة ما زالت تحمّل"); return; }
@@ -1179,9 +1198,9 @@ async function saveRemainingReportData() {
       unit: it.unit || "جرام",
       category: it.category || "عام",
       isCustom: !!it.isCustom,
-      remaining: data.remainingWeight || data.remaining || "",
-      remainingWeight: data.remainingWeight || "",
-      remainingSauce: data.remainingSauce || "",
+      remaining: (data.remainingWeight === "" ? data.remaining : data.remainingWeight) ?? "",
+      remainingWeight: data.remainingWeight ?? "",
+      remainingSauce: data.remainingSauce ?? "",
       isSauce: !!data.isSauce,
       notes: data.notes || ""
     });
@@ -1193,6 +1212,7 @@ async function saveRemainingReportData() {
     branch: remainingDataKey.branch,
     employeeName: emp ? emp.name : "",
     meta: currentRemainingMeta,
+    finalizing,
     items: itemsPayload,
     removedItemIds: remainingLoadOk ? Array.from(currentRemainingRemovedIds) : undefined,
     savedAt: new Date().toISOString()
@@ -1211,6 +1231,8 @@ async function saveRemainingReportData() {
 
   try {
     // محاولة المزامنة الفورية السريعة مع Supabase
+    if (finalizing && (!closingNow || !remainingDataKey || payload.date!==remainingDataKey.date ||
+        payload.branch!==remainingDataKey.branch)) throw Error("تغيّرت شاشة الجرد");
     await Sync.postOnce("saveRemainingReport", payload);
     itemsPayload.forEach(i => { remainingBaseline[i.itemId] = remainingSnapshot(currentRemainingData[i.itemId]); });
     showToast("✅ تم رفع تقرير المتبقي ومزامنته سحابياً بنجاح!");
@@ -1220,6 +1242,11 @@ async function saveRemainingReportData() {
     }
     sendSauceFormIfChanged(payload.date, payload.branch, itemsPayload);
   } catch (err) {
+    if (finalizing) {
+      isRemainingSaving=false;
+      if (saveBtn) { saveBtn.disabled=false; saveBtn.textContent="حفظ تقرير المتبقي"; }
+      throw err;
+    }
     console.warn("Direct saveRemainingReport sync failed, keeping in queue:", err);
     Sync.enqueue("saveRemainingReport:" + currentRemainingDate + ":" + currentRemainingBranch, "saveRemainingReport", payload);
     showToast("💾 تم الحفظ محلياً وهو في طابور المزامنة السحابية");
@@ -1233,6 +1260,7 @@ async function saveRemainingReportData() {
     isRemainingSaving = false;
     if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "💾 حفظ تقرير المتبقي"; }
   }, 800);
+  return payload;
 }
 
 // ==================== نموذج الصوص المتبقي (قوقل فورم) ====================
@@ -1295,11 +1323,30 @@ async function sendSauceFormIfChanged(date, branch, items) {
 }
 
 async function closeOperationalDay() {
+  if (closingNow || Auth.isViewOnlyEntry()) return;
+  const key=remainingDataKey;
+  if (managedClose()) {
+    if (!rawdahApproval?.canApprove || rawdahApproval.approved) return;
+    if (isRemainingSaving || !key || !remainingLoadOk || !cachedReceivingDataForRemaining ||
+        key.date!==currentRemainingDate || key.branch!==currentRemainingBranch) {
+      showToast("انتظر اكتمال تحميل وحفظ الجرد ثم أعد المحاولة"); return;
+    }
+    for (const it of getAllRemainingActiveItems(cachedReceivingDataForRemaining)) {
+      const d=currentRemainingData[it.id]||{};
+      const fields=[d.remainingWeight,d.remainingSauce,d.remaining];
+      const added=currentRemainingExtraItems.some(x=>x.id===it.id) ||
+        Object.hasOwn(currentRemainingAddedSlots,it.id);
+      if ((added && fields.every(n=>n==null || String(n).trim()==="")) ||
+           fields.some(n=>n!=null && n!=="" && (!Number.isFinite(Number(n)) || Number(n)<0))) {
+        showToast("أكمل جرد "+it.name+" أو استبعده إذا لم يكن موجودًا"); return;
+      }
+    }
+  }
   if(currentRemainingBranch==="الروضة" && currentRemainingDate>="2027-01-01"){
     const pending=(cachedReceivingDataForRemaining?.items||[]).filter(r=>{
       const v=currentRemainingData[r.itemId||r.id]||{};
       const field=document.getElementById("remweight-"+(r.itemId||r.id));
-      return Number(r.received)>0 && field && (!field.validity.valid || [v.remainingWeight,v.remainingSauce,v.remaining].every(n=>n==null || String(n).trim()===""));
+      return Number(r.received)>0 && (field?.validity.valid===false || [v.remainingWeight,v.remainingSauce,v.remaining].every(n=>n==null || String(n).trim()===""));
     });
     if(pending.length){
       setRemainingFilter("uncounted");
@@ -1312,6 +1359,31 @@ async function closeOperationalDay() {
       }
       return;
     }
+  }
+  if (managedClose()) {
+    closingNow=true;
+    const view=document.getElementById("remainingView");
+    const hasPending=()=>Sync.getQueue().some(x=>["saveDay","saveRemainingReport"].includes(x.action)
+      && x.payload?.date===key.date && x.payload?.branch===key.branch);
+    try {
+      if (!await phConfirm("اعتماد جرد الروضة ليوم "+key.date+"؟ بعد الاعتماد تظهر الكميات للشيف ويُرسل له تنبيه.",{ok:"اعتماد الجرد",cancel:"مراجعة"})) return;
+      if (key!==remainingDataKey || isRemainingSaving) throw Error("تغيّر الجرد، راجع الشاشة");
+      if (view) view.inert=true;
+      if (hasPending() || remainingAutosave.busy()) throw Error("انتظر اكتمال المزامنة وأعد الاعتماد");
+      const payload=await saveRemainingReportData(true);
+      if (!payload) return;
+      if (key!==remainingDataKey || hasPending()) throw Error("راجع مزامنة الجرد والتاريخ");
+      await Handover.approve(payload);
+      showToast("تم اعتماد جرد الروضة وإتاحته للشيف");
+      if (key===remainingDataKey) await loadRemainingData(key.date,key.branch);
+    } catch (error) {
+      await phAlert("لم يتأكد الاعتماد. "+(error.message||"راجع الاتصال وأعد المحاولة"));
+    } finally {
+      closingNow=false;
+      if(view) view.inert=false;
+      if(key===remainingDataKey) remainingAutosave.schedule();
+    }
+    return;
   }
   if (!(await phConfirm("هل أنت متأكد من إغلاق اليوم التشغيلي واعتماد كافة الكميات والجرد؟ بعد الإغلاق لن يمكن التعديل إلا بإذن المدير."))) {
     return;

@@ -41,7 +41,8 @@ async function leftoverReturnsToHub(date) {
   return out;
 }
 
-let leftDate = new Date().getHours() >= 12 ? todayStr() : addDaysStr(todayStr(), -1);
+let leftDate = Handover.closeDay();
+let leftPending=false, leftRevision=0;
 let leftLoadSeq = 0;
 let leftLines = [];  // [{ key, branch, itemId, name, category, unit, qty, sauce }]
 let leftSaved = null;
@@ -49,9 +50,10 @@ let leftSaving = false;
 const leftNewHub = (l,date) => date >= HUB_REUSE_FROM && l.branch === RETURN_HUB;
 const leftReuseLine = (l,date) => leftNewHub(l,date) && !l.sauce && !l.sauceOnly;
 const leftCanChoose = () => ["owner","chef"].includes(Auth.role());
-const leftStale = (l,v) => v && v.reportedQty != null && v.reportedQty !== l.qty;
+const leftStale = (l,v) => v && ((v.reportedQty != null && v.reportedQty !== l.qty) ||
+  (l.revision && v.releaseRevision !== l.revision));
 function leftPlanned(l, v, day) {
-  if (!v || leftStale(l,v) || v.reuseDate !== day || v.reportedQty !== l.qty ||
+  if (l.pending || !v || leftStale(l,v) || v.reuseDate !== day || v.reportedQty !== l.qty ||
       v.receivedQty !== (v.ok ? l.qty : v.qty) || !Number.isFinite(v.receivedQty) ||
       !Number.isFinite(v.reuseQty) || v.reuseQty < 0 || v.reuseQty > v.receivedQty) return 0;
   return v.reuseQty;
@@ -59,6 +61,10 @@ function leftPlanned(l, v, day) {
 
 // متبقي كل الفروع ليوم معيّن (من شاشة جرد المتبقي)
 async function leftoverLines(date) {
+  const release = (Handover.kitchen() || Auth.isOwner()) && Handover.applies(date)
+    ? await Handover.status(date) : null;
+  if (release && !release.approved && Handover.kitchen())
+    return Object.assign([], {awaitingApproval:true});
   await Items.load();
   const branches = branchList();
   const days = await Promise.all(branches.map(b => SupaEngine.getDay(date, b).catch(e => { if(b===RETURN_HUB && date>=HUB_REUSE_FROM) throw e; return null; })));
@@ -77,6 +83,13 @@ async function leftoverLines(date) {
       sauceOnly: !!d.isSauce || !!it.isSauce || /صوص/.test(it.category || ""),
       sort: order.has(d.itemId) ? order.get(d.itemId) : 9999 });
   }));
+  if (release) {
+    lines.revision=release.revision;
+    for (const line of lines) if (line.branch===RETURN_HUB) {
+      line.revision=release.revision;
+      line.pending=!release.approved;
+    }
+  }
   return lines.sort((a, b) => branches.indexOf(a.branch) - branches.indexOf(b.branch) || a.sort - b.sort);
 }
 
@@ -94,13 +107,14 @@ async function leftoverStatus(date) {
     name:l.name,qty:l.qty,unit:isWeightUnit(l.unit)?"جم":l.unit,
     confirmed:leftConfirmed(saved,l),reuse:leftPlanned(l,saved?.items?.[l.key],addDaysStr(date,1))
   }));
-  return { date, rawdah, total: lines.length, done: lines.filter(l => leftConfirmed(saved, l) !== null).length };
+  return { date, rawdah, pending: !!lines.awaitingApproval, total: lines.length, done: lines.filter(l => leftConfirmed(saved, l) !== null).length };
 }
 
 // يُخصم فقط ما اعتمده الشيف للتشغيل من جرد الروضة، مع إبقاء حساب الأيام السابقة كما كان.
 async function leftoverForProduction(orderDate) {
   const date = addDaysStr(orderDate, -1);
   const [lines, saved] = await Promise.all([leftoverLines(date), SupaEngine.getLeftoverCheck(date)]);
+  if (lines.awaitingApproval) return lines;
   const hubOnly = date >= HUB_REUSE_FROM;
   return lines.filter(l => hubOnly ? leftReuseLine(l,date) : !l.sauce).map(l => {
     const confirmed = hubOnly
@@ -114,15 +128,17 @@ let leftDatePicked = false;
 async function loadLeftoversView() {
   const view = document.getElementById("leftoversView");
   if (!view) return;
-  if (!leftDatePicked) leftDate = new Date().getHours() >= 12 ? todayStr() : addDaysStr(todayStr(), -1);
+  if (!leftDatePicked) leftDate = leftHubStaffView() ? todayStr() : Handover.closeDay();
   const seq = ++leftLoadSeq;
   view.innerHTML = '<div class="loader">جاري التحميل…</div>';
   try {
     const [lines, saved] = await Promise.all([leftoverLines(leftDate), SupaEngine.getLeftoverCheck(leftDate)]);
     if (seq !== leftLoadSeq) return;
     // موظف الروضة: بس المتبقي الراجع من الفروع (بدون متبقي الروضة نفسها)
+    leftPending=!!lines.awaitingApproval;
+    leftRevision=lines.revision || 0;
     leftLines = leftHubStaffView() ? lines.filter(l => l.branch !== RETURN_HUB && !l.sauce) : lines;
-    leftSaved = saved;
+    leftSaved = leftPending ? null : saved;
   } catch (e) {
     if (seq !== leftLoadSeq) return;
     view.innerHTML = `<div class="empty-state">⚠ تعذّر التحميل — ${escHtml(e.message || String(e))}</div>`;
@@ -145,7 +161,7 @@ function leftReuseHtml(l,v,unit,ro) {
   const reuse = leftPlanned(l,saved,day);
   const mode = !saved ? "" : !reuse ? "none" : reuse === saved.receivedQty ? "all" : "part";
   const difference = saved && !saved.ok ? saved.qty : "";
-  const disabled = ro || !leftCanChoose() ? "disabled" : "";
+  const disabled = ro || l.pending || !leftCanChoose() ? "disabled" : "";
   const option = (key,label) => `<button type="button" data-reuse="${key}" class="left-ok${key===mode?" on":""}" aria-pressed="${key===mode}" ${disabled}>${label}</button>`;
   return `<div class="left-row" style="margin-top:8px">
     ${option("all",difference!==""?"تشغيل كل المستلم":"✓ مطابق وتشغيل الكل")}
@@ -195,6 +211,13 @@ function leftWireReuse(card,l) {
 
 function renderLeftoversView() {
   const view = document.getElementById("leftoversView");
+  if (leftPending) {
+    view.innerHTML = '<label>متبقي يوم<input type="date" id="leftDateInput"></label>'+Handover.pendingHTML(leftDate);
+    const picker=document.getElementById("leftDateInput");
+    picker.value=leftDate;
+    picker.onchange=()=>Handover.open(picker.value);
+    return;
+  }
   const items = (leftSaved && leftSaved.items) || {};
   const ro = Auth.isReadOnly();
   const done = leftLines.filter(l => leftConfirmed(leftSaved,l)!==null).length;
@@ -212,7 +235,7 @@ function renderLeftoversView() {
         : leftDate >= "2027-01-01" ? "للروضة، اختر ما قرّرت تشغيله يوم "+addDaysStr(leftDate,1)+" بعد التحقق من الصلاحية. استلام فقط لا يخصم من الطلبية ولا يسجّل هدرًا. اضغط حفظ الاستلام بعد مراجعة الأصناف."
         : "الشاطئ وعبداللطيف بيرجّعوا للروضة، والروضة بترجّع للمطبخ. كبّس ✓ إذا الكمية مطابقة، أو اكتب اللي وصلك. المتبقي المأكَّد بينقص من إنتاج بكرا وبينحسب على الروضة بالتقرير."}</div>
     </div>
-    ${!leftLines.length ? `<div class="empty-state">ما في متبقي مسجّل لهاليوم</div>` : branches.map(b => {
+    ${!leftLines.length ? `<div class="empty-state">${leftRevision ? "تم اعتماد الجرد ولا توجد كميات متبقية" : "ما في متبقي مسجّل لهاليوم"}</div>` : branches.map(b => {
       const lines = leftLines.filter(l => l.branch === b);
       return `<details class="prod-cat" open><summary class="prod-cat-head"><span>🏪 ${escHtml(b)}</span>
         <span class="prod-cat-count">${lines.filter(l => leftConfirmed(leftSaved,l)!==null).length}/${lines.length}</span></summary>
@@ -269,6 +292,7 @@ async function saveLeftovers() {
         if(!inp.validity.valid || Number(inp.value)<0 || !Number.isFinite(Number(inp.value))) throw Error("راجع كمية "+l.name);
         v=card.querySelector(".left-ok").classList.contains("on") ? {ok:true} : inp.value!=="" ? {qty:Number(inp.value)} : null;
       }
+      if (v && l.revision) v.releaseRevision=l.revision;
       const prior=before[k] || null;
       if(v===null ? !prior : prior && Object.keys(v).every(key=>prior[key]===v[key]) && !!prior.ok===!!v.ok) continue;
       patches.push({k,l,v});
@@ -276,7 +300,7 @@ async function saveLeftovers() {
     if(!patches.length) { showToast("لا توجد تغييرات جديدة"); return; }
     if(patches.some(p=>leftReuseLine(p.l,date))) {
       const fresh=await leftoverLines(date);
-      for(const {k,l} of patches) if(leftReuseLine(l,date) && !fresh.some(x=>x.key===k && leftReuseLine(x,date) && x.qty===l.qty && x.unit===l.unit))
+      for(const {k,l} of patches) if(leftReuseLine(l,date) && !fresh.some(x=>x.key===k && leftReuseLine(x,date) && x.qty===l.qty && x.unit===l.unit && !x.pending && x.revision===l.revision))
         throw Error("تغيّر جرد الفرع، حدّث الصفحة وراجع الوزن");
     }
     const latest=await SupaEngine.getLeftoverCheck(date);

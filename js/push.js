@@ -97,7 +97,7 @@ async function pushCardHtml({ compact } = {}) {
       <button type="button" class="btn ghost" data-push="off">أوقفها</button></div></div>`;
   }
   if (st === "off") {
-    return `<div class="push-card"><div class="push-card-text"><b>🔔 شغّل التنبيهات</b><span>يجيك تذكير على الجوال إذا نسيت الاستلام أو الجرد أو العهدة.</span></div>
+    return `<div class="push-card"><div class="push-card-text"><b>🔔 شغّل التنبيهات</b><span>${Auth.role()==="chef"?"يصلك تنبيه على الجوال عند اعتماد جرد الروضة.":"يجيك تذكير على الجوال إذا نسيت الاستلام أو الجرد أو العهدة."}</span></div>
       <div class="push-card-actions"><button type="button" class="btn gold" data-push="on">تشغيل</button></div></div>`;
   }
   return `<div class="push-card muted"><div class="push-card-text"><b>🔔 التنبيهات</b><span>${PUSH_HINTS[st]}</span></div></div>`;

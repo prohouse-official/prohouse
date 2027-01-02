@@ -184,7 +184,7 @@ function createAutosaver({ delay = 1500, collect, send, onStatus, fallback }) {
     clearTimeout(timer);
     timer = setTimeout(run, delay);
   }
-  const saver = { schedule, flush: run };
+  const saver = { schedule, flush: run, busy: () => running };
   allAutosavers.push(saver);
   return saver;
 }

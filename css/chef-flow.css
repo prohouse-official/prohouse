@@ -1,0 +1,30 @@
+.cf-card{
+  border:1px solid var(--border-soft); border-radius:16px; background:var(--card);
+  padding:14px; margin:0 0 16px; color:var(--text); text-align:right; line-height:1.5;
+}
+.cf-card .cf-heading,.cf-card .cf-gate,.cf-card nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cf-card .cf-heading{flex-wrap:wrap}
+.cf-card .cf-heading strong{font-size:18px;font-weight:800}
+.cf-card .cf-heading small{font-weight:700;color:var(--gray)}
+.cf-card h3{font-size:14px;font-weight:800;margin:12px 0 5px;color:var(--gray)}
+.cf-card p{margin:7px 0 10px;font-size:15px}
+.cf-card .cf-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.cf-card button{
+  font:inherit;font-weight:700;font-size:14px;line-height:1.35;min-height:44px;
+  color:var(--text);background:var(--card);border:1px solid var(--border-soft);
+  border-radius:10px;cursor:pointer;padding:7px 8px;touch-action:manipulation
+}
+.cf-card button:focus-visible{outline:3px solid var(--brand-purple);outline-offset:2px}
+.cf-card .cf-links button{display:flex;align-items:center;text-align:right;gap:7px}
+.cf-card .cf-links b{border-radius:50%;width:23px;height:23px;line-height:23px;flex:none;text-align:center;background:var(--surface2);font-size:13px}
+.cf-card .cf-next,.cf-card .cf-links button:hover b,.cf-card .cf-links button:active b{background:var(--yellow);color:#151515}
+.cf-card .cf-gate{background:#fff8d3;border-radius:10px;color:#664e09;font-size:14px;font-weight:700;margin:9px 0;padding:4px 10px;line-height:1.45}
+.cf-card .cf-gate.cf-ready{background:var(--green-bg);color:#105339}
+.cf-card .cf-gate button{background:transparent;border:0;text-decoration:underline;color:inherit;flex:none}
+.cf-card nav button{flex:1;white-space:normal}
+#cf-guide:has(+ .view.hidden){display:none}
+@media (min-width:750px){.cf-card .cf-links{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:365px){.cf-card{padding:10px}.cf-card .cf-links button{font-size:13px;gap:5px;padding:6px}}
+@media print{.cf-card{display:none!important}}
+
+#handoverAlert[hidden],#remainingSaveBtn[hidden]{display:none!important}

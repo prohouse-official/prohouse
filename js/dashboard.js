@@ -256,11 +256,12 @@ function centralKitchen() {
 async function loadKitchenStatus(k, day) {
   const st = { noCooking: new Date(day+"T12:00:00Z").getUTCDay()===5, attIn: 0, attOut: 0, prod: { total: 0, done: 0, printedAt: null } };
   try {
-    const att = (await SupaEngine.getAttendance(day, k.name)) || [];
+    const att = (await SupaEngine.getAttendance(day===todayStr()?ktShiftDate():day, k.name)) || [];
     st.attIn = att.filter(r => r.kind === "in").length; st.attOut = att.filter(r => r.kind === "out").length;
   } catch (e) {}
   // الإنتاج والطباعة على طلبية الليلة: بعد الضهر طلبية بكرا
   const prodDay = day === todayStr() && typeof prodDefaultDate === "function" ? prodDefaultDate() : day;
+  st.noCooking = new Date(prodDay+"T12:00:00Z").getUTCDay()===5;
   try { if (typeof productionStatus === "function") st.prod = await productionStatus(prodDay); } catch (e) {}
   try { if (typeof leftoverStatus === "function") st.left = await leftoverStatus(addDaysStr(prodDay, -1)); } catch (e) {}
   try {
@@ -293,8 +294,8 @@ function kitchenCardHtml(k, st) {
   if (tabAllowed("leftovers")) {
     const lf = st.left || { total: 0, done: 0 };
     steps.push({ tab: "leftovers", icon: "♻️", title: "المستلم المتبقي", extra: "",
-      state: !st.left ? "todo" : lf.total > 0 && lf.done >= lf.total ? "done" : lf.done > 0 ? "partial" : lf.total ? "todo" : "done",
-      note: !st.left ? "تحقق من الجرد" : lf.total ? `${lf.done}/${lf.total}` : "ما في متبقي" });
+      state: !st.left || lf.pending ? "todo" : lf.total > 0 && lf.done >= lf.total ? "done" : lf.done > 0 ? "partial" : lf.total ? "todo" : "done",
+      note: !st.left ? "تحقق من الجرد" : lf.pending ? Handover.waiting : lf.total ? `${lf.done}/${lf.total}` : "ما في متبقي" });
   }
   if (tabAllowed("report") || tabAllowed("production")) steps.push({ tab: tabAllowed("report") ? "report" : "production", icon: "🖨", title: "طباعة طلبية الفروع", extra: `data-chef-print="1"`,
     state: p.printedAt ? "done" : "todo", note: p.printedAt ? "تم" : "باقي" });
@@ -405,7 +406,8 @@ async function renderDashboard() {
     }
     view.innerHTML = `
       <div class="home-hello">${greeting}، ${name}</div>
-      <div class="home-sub">${dateLabel}</div>
+      ${Auth.role()==="chef" && !isPast ? ChefFlow.home() : ""}
+      <div class="home-sub">${Auth.role()==="chef" ? "متابعة الفروع · " : ""}${dateLabel}</div>
       ${dayBar}
       <div class="home-swiper" id="homeSwiper">
         ${chefFirst ? `<div class="home-slide">${kitchenCardHtml(kitchen, kitchenSt)}</div>` : ""}
@@ -425,6 +427,7 @@ async function renderDashboard() {
     if ((Auth.isOwner && Auth.isOwner()) || (Auth.isReadOnly && Auth.isReadOnly())) renderMonthAlerts(today);
   }
 
+  if (Auth.role()==="chef" && !isPast) ChefFlow.mount();
   if (typeof fillHomeDaySummaries === "function") fillHomeDaySummaries(today);
   renderPurchaseAlertsCard();
   window.PHReview?.mount();
